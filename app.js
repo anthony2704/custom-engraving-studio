@@ -10,7 +10,7 @@
   const FINISHES = {
     classic: { label: 'Classic vàng xước', left: '#bd8c52', mid: '#f2d9a8', right: '#d2a36a', edge: '#704822' },
     black: { label: 'Đen matte', left: '#101418', mid: '#303a41', right: '#151c22', edge: '#050709' },
-    silver: { label: 'Bạc xước', left: '#636c72', mid: '#d1d5d6', right: '#777f83', edge: '#343b40' }
+    silver: { label: 'Bạc xước', left: '#c3c3bb', mid: '#e6e5d8', right: '#cdccc1', edge: '#686b67' }
   };
   const PALETTE = ['#111111', '#929292', '#ffffff', '#4598de', '#55bf61', '#f0d94a', '#f28c2e', '#e94132'];
   const FONT_OPTIONS = [
@@ -169,6 +169,7 @@
   }
 
   function productBase(context, face, withGuides) {
+    if (state.finish === 'silver') { drawSilverProduct(context, face, withGuides); return; }
     const finish = FINISHES[state.finish] || FINISHES.classic;
     context.clearRect(0, 0, W, H);
     context.save();
@@ -217,6 +218,67 @@
     context.restore();
     if (withGuides) {
       context.save(); context.setLineDash([8, 8]); context.strokeStyle = 'rgba(255,255,255,.86)'; context.lineWidth = 2;
+      roundedRect(context, SAFE.x, SAFE.y, SAFE.w, SAFE.h, 26); context.stroke(); context.restore();
+    }
+  }
+
+  function drawSilverProduct(context, face, withGuides) {
+    context.clearRect(0, 0, W, H);
+    context.save();
+    context.shadowColor = 'rgba(21,29,26,.24)'; context.shadowBlur = 34; context.shadowOffsetY = 18;
+    const chrome = context.createLinearGradient(42, 0, 858, 0);
+    [[0,'#585b57'],[.009,'#dcddd5'],[.022,'#fffef3'],[.039,'#93978e'],[.062,'#d9dbd1'],[.5,'#e1e0d4'],[.938,'#cccdc3'],[.969,'#fffef1'],[.986,'#9b9e94'],[1,'#484c46']].forEach(([stop,color]) => chrome.addColorStop(stop,color));
+    roundedRect(context, 42, 30, 816, 1290, 48); context.fillStyle = chrome; context.fill();
+    context.restore();
+
+    context.save(); roundedRect(context, 62, 48, 776, 1250, 35); context.clip();
+    const faceTone = context.createLinearGradient(0, 48, 0, 1298);
+    [[0,'#f1f0e3'],[.28,'#e6e4d7'],[.4,'#d7d5c9'],[.63,'#cecec3'],[.89,'#d9d8cd'],[1,'#c2c4b9']].forEach(([stop,color]) => faceTone.addColorStop(stop,color));
+    context.fillStyle = faceTone; context.fillRect(62, 48, 776, 1250);
+    const sideShading = context.createLinearGradient(62, 0, 838, 0);
+    [[0,'rgba(56,66,56,.15)'],[.036,'rgba(255,255,244,.18)'],[.13,'rgba(255,255,245,.06)'],[.76,'rgba(255,255,245,0)'],[.94,'rgba(62,72,60,.035)'],[1,'rgba(42,52,42,.16)']].forEach(([stop,color]) => sideShading.addColorStop(stop,color));
+    context.fillStyle = sideShading; context.fillRect(62, 48, 776, 1250);
+    const reflection = context.createLinearGradient(110, 1000, 790, 1240);
+    [[0,'rgba(255,255,249,0)'],[.19,'rgba(255,255,249,0)'],[.32,'rgba(255,255,247,.22)'],[.43,'rgba(255,255,249,.025)'],[.56,'rgba(255,255,247,.19)'],[.68,'rgba(255,255,249,.01)'],[.82,'rgba(255,255,248,.09)'],[1,'rgba(255,255,248,0)']].forEach(([stop,color]) => reflection.addColorStop(stop,color));
+    context.fillStyle = reflection; context.fillRect(62, 48, 776, 1250);
+    // Fixed fine strokes keep the brushed texture identical in previews/exports.
+    for (let i = 0; i < 445; i += 1) {
+      const y = 49 + i * 2.81; const start = 63 + (i * 43 % 83);
+      context.beginPath(); context.moveTo(start, y); context.lineTo(Math.min(837, start + 580 + i * 67 % 190), y + (i % 3 - 1) * .18);
+      context.strokeStyle = i % 3 === 0 ? 'rgba(69,79,66,.036)' : 'rgba(255,255,247,.09)';
+      context.lineWidth = i % 7 === 0 ? .65 : .4; context.stroke();
+    }
+    context.restore();
+
+    context.save();
+    const lowerEdge = context.createLinearGradient(0, 1291, 0, 1320);
+    [[0,'rgba(232,238,221,0)'],[.38,'rgba(250,255,235,.68)'],[.6,'rgba(66,76,66,.56)'],[.82,'rgba(18,27,21,.8)'],[1,'rgba(202,215,196,.5)']].forEach(([stop,color]) => lowerEdge.addColorStop(stop,color));
+    roundedRect(context, 43, 31, 814, 1288, 47); context.clip();
+    context.fillStyle = lowerEdge; context.fillRect(42, 1291, 816, 29);
+    context.restore();
+    context.save();
+    context.strokeStyle = 'rgba(250,255,240,.82)'; context.lineWidth = 2;
+    roundedRect(context, 51, 38, 798, 1274, 42); context.stroke();
+    context.strokeStyle = 'rgba(63,74,62,.48)'; context.lineWidth = 1.5;
+    roundedRect(context, 62, 48, 776, 1250, 35); context.stroke();
+    context.strokeStyle = 'rgba(37,47,38,.82)'; context.lineWidth = 4;
+    context.beginPath(); context.moveTo(47, 529); context.lineTo(853, 529); context.stroke();
+    context.strokeStyle = 'rgba(252,255,240,.94)'; context.lineWidth = 2;
+    context.beginPath(); context.moveTo(49, 533); context.lineTo(851, 533); context.stroke();
+    context.strokeStyle = 'rgba(83,95,79,.25)'; context.lineWidth = 1;
+    context.beginPath(); context.moveTo(55, 538); context.lineTo(845, 538); context.stroke();
+    const hingeX = face === 'front' ? 13 : 842;
+    const hinge = context.createLinearGradient(hingeX, 0, hingeX + 45, 0);
+    [[0,'#5a6059'],[.24,'#e9ebdf'],[.47,'#aeb2a5'],[.66,'#f7f8eb'],[1,'#4c554c']].forEach(([stop,color]) => hinge.addColorStop(stop,color));
+    roundedRect(context, hingeX, 503, 45, 52, 14); context.fillStyle = hinge; context.fill();
+    context.strokeStyle = 'rgba(52,67,53,.8)'; context.lineWidth = 2;
+    roundedRect(context, hingeX + 8, 509, 26, 39, 10); context.stroke();
+    context.fillStyle = '#7b8375';
+    context.beginPath(); context.arc(hingeX + 21, 517, 3, 0, Math.PI * 2); context.fill();
+    context.beginPath(); context.arc(hingeX + 21, 540, 3, 0, Math.PI * 2); context.fill();
+    context.restore();
+    if (withGuides) {
+      context.save(); context.setLineDash([8, 8]); context.strokeStyle = 'rgba(91,103,88,.56)'; context.lineWidth = 2;
       roundedRect(context, SAFE.x, SAFE.y, SAFE.w, SAFE.h, 26); context.stroke(); context.restore();
     }
   }
@@ -352,6 +414,7 @@
     document.querySelector('#productStage').style.transform = `scale(${state.zoom})`;
     document.querySelectorAll('.face-option').forEach((button) => button.classList.toggle('is-active', button.dataset.face === state.face));
     document.querySelectorAll('.rail-tab').forEach((button) => button.classList.toggle('is-active', button.dataset.tab === state.tab));
+    document.querySelectorAll('.mini-lighter, .summary-swatch').forEach((swatch) => swatch.classList.toggle('is-silver', state.finish === 'silver'));
   }
   function updateImageCount() {
     const count = activeItems().filter((item) => item.type === 'image').length;

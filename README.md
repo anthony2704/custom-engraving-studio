@@ -31,4 +31,6 @@ Check text layer interactions with `node scripts/check-text-components.mjs` (loc
 
 Selected images can be resized directly by dragging any corner handle, keeping their aspect ratio and the opposite corner fixed. Handle hit areas use screen pixels for mouse/touch and respect preview zoom. The size slider scales both dimensions, and a completed move/resize gesture is one undo step. Image selection bounds follow the fitted image rather than its old container. Run `node scripts/check-image-resize.mjs` for local geometry and pointer interaction checks.
 
+Brushed silver has a dedicated Canvas material with a bright warm-neutral face, fine deterministic grain and chrome edges/hinge. Its front/back previews and exports use the same renderer. Check material isolation and guide-free exports with `node scripts/check-silver-finish.mjs`.
+
 Customers can download both faces together as a ZIP containing separate front and back PNG files.
