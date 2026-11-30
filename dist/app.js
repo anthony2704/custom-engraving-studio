@@ -369,9 +369,9 @@
   function bindAddOptions(body) {
     body.querySelector('#addMenuToggle')?.addEventListener('click', () => { state.addMenuOpen = !state.addMenuOpen; renderPanel(); });
     body.querySelectorAll('[data-add-option]').forEach((button) => button.addEventListener('click', () => {
+      if (button.dataset.addOption === 'text') { startNewText(); return; }
       state.tab = button.dataset.addOption; state.addMenuOpen = false; renderAll();
       if (state.tab === 'upload') document.querySelector('#imageInput')?.click();
-      if (state.tab === 'text') document.querySelector('#textInput')?.focus();
     }));
   }
   function renderDesignPanel(body) {
@@ -430,6 +430,8 @@
     const fontButtons = FONT_OPTIONS.map(([font]) => `<button class="font-option ${current.font === font ? 'is-active' : ''}" data-font="${escapeHtml(font)}" type="button" style="font-family:${fontStack(font)}" aria-pressed="${current.font === font}">${escapeHtml(font)}</button>`).join('');
     const colorButtons = PALETTE.map((color) => `<button class="text-color-chip ${current.color.toLowerCase() === color.toLowerCase() ? 'is-current' : ''}" data-text-color="${color}" style="--chip:${color}" type="button" aria-label="Chọn màu ${color}" aria-pressed="${current.color.toLowerCase() === color.toLowerCase()}"></button>`).join('');
     body.innerHTML = `<div class="text-panel">
+      <div class="text-layer-toolbar"><label id="textLayerLabel" for="textLayerSelect">Các đoạn chữ</label><button class="text-layer-add" id="addTextLayer" type="button">+ Thêm chữ</button></div>
+      <div class="text-layer-picker"><select id="textLayerSelect" aria-labelledby="textLayerLabel"></select><button class="text-layer-delete" id="deleteTextLayer" type="button" aria-label="Xóa đoạn chữ đang chọn">Xóa</button></div>
       <textarea id="textInput" class="text-entry text-area" maxlength="120" placeholder="Nhập chữ của bạn" aria-label="Nhập chữ để khắc">${escapeHtml(targetItem?.text || '')}</textarea>
       <div class="text-art-grid" role="group" aria-label="Kiểu chữ nghệ thuật">${artButtons}</div>
       <div class="text-heading-row"><span>Phông chữ</span><span id="currentFontName">${escapeHtml(current.font)}</span></div>
@@ -447,13 +449,36 @@
         <button class="align-button ${current.align === 'center' ? 'is-active' : ''}" data-align="center" type="button" aria-label="Căn giữa" aria-pressed="${current.align === 'center'}">☰</button>
         <button class="align-button ${current.align === 'right' ? 'is-active' : ''}" data-align="right" type="button" aria-label="Căn phải" aria-pressed="${current.align === 'right'}">☰</button>
       </div></div>
-      <p class="text-live-note">Chữ hiển thị ngay trên sản phẩm. Kéo chữ trên khung xem trước để đổi vị trí.</p>
+      <p class="text-live-note">Bấm Thêm chữ để tạo đoạn riêng. Chọn một đoạn trong danh sách hoặc trên sản phẩm để chỉnh sửa; kéo chữ để đổi vị trí.</p>
     </div>`;
     const input = body.querySelector('#textInput');
+    const layerSelect = body.querySelector('#textLayerSelect');
+    function refreshTextLayers() {
+      const layers = activeItems().filter((item) => item.type === 'text');
+      body.querySelector('#textLayerLabel').textContent = `Các đoạn chữ (${layers.length})`;
+      layerSelect.innerHTML = '<option value="">Đoạn chữ mới</option>' + layers.map((item, index) => {
+        const label = (item.text || '').replace(/\s+/g, ' ').trim();
+        return `<option value="${escapeHtml(item.id)}">${index + 1}. ${escapeHtml(label ? label.slice(0, 48) : 'Chữ trống')}</option>`;
+      }).join('');
+      layerSelect.value = targetItem?.id || '';
+      body.querySelector('#deleteTextLayer').disabled = !targetItem;
+    }
+    body.querySelector('#addTextLayer').addEventListener('click', startNewText);
+    body.querySelector('#deleteTextLayer').addEventListener('click', () => { if (targetItem) deleteItem(targetItem.id); });
+    layerSelect.addEventListener('change', () => {
+      if (!layerSelect.value) { startNewText(); return; }
+      const item = activeItems().find((layer) => layer.id === layerSelect.value && layer.type === 'text');
+      if (!item) return;
+      state.selectedId = item.id; renderAll();
+      document.querySelector('#textInput')?.focus();
+    });
+    refreshTextLayers();
     function createTextLayerIfNeeded() {
       if (targetItem || !input.value.trim()) return;
       pushHistory();
-      targetItem = { id:makeId(), type:'text', x:50, y:50, width:78, height:12, text:'', font:current.font, effect:current.effect, color:current.color, size:current.size, letterSpacing:current.letterSpacing, align:current.align, bold:current.bold, italic:current.italic, underline:current.underline };
+      const textPositions = [50, 65, 35, 80, 20, 90, 10];
+      const textCount = activeItems().filter((item) => item.type === 'text').length;
+      targetItem = { id:makeId(), type:'text', x:50, y:textPositions[textCount % textPositions.length], width:78, height:12, text:'', font:current.font, effect:current.effect, color:current.color, size:current.size, letterSpacing:current.letterSpacing, align:current.align, bold:current.bold, italic:current.italic, underline:current.underline };
       activeItems().push(targetItem); state.selectedId = targetItem.id;
     }
     function applySetting(key, value) {
@@ -462,9 +487,9 @@
       if (stateKey) state[stateKey] = value;
       createTextLayerIfNeeded();
       if (targetItem) { targetItem[key] = value; targetItem.text = input.value; }
-      draw(); saveDraft();
+      refreshTextLayers(); draw(); saveDraft();
     }
-    input.addEventListener('input', () => { createTextLayerIfNeeded(); if (targetItem) targetItem.text = input.value; draw(); saveDraft(); });
+    input.addEventListener('input', () => { createTextLayerIfNeeded(); if (targetItem) targetItem.text = input.value; refreshTextLayers(); draw(); saveDraft(); });
     body.querySelectorAll('[data-effect]').forEach((button) => button.addEventListener('click', () => {
       applySetting('effect', button.dataset.effect);
       body.querySelectorAll('[data-effect]').forEach((option) => { option.classList.toggle('is-active', option === button); option.setAttribute('aria-pressed', String(option === button)); });
@@ -573,6 +598,11 @@
   }
   function setFace(face) { state.face = face; state.selectedId = state.faces[face].length ? state.faces[face][state.faces[face].length - 1].id : null; renderAll(); }
   function setTab(tab) { state.tab = tab; state.addMenuOpen = false; renderAll(); }
+  function startNewText() {
+    state.selectedId = null; state.tab = 'text'; state.addMenuOpen = false;
+    renderAll();
+    document.querySelector('#textInput')?.focus();
+  }
 
   function ensureImages(face) {
     return Promise.all(state.faces[face].filter((item) => item.type === 'image').map((item) => new Promise((resolve) => {

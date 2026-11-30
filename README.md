@@ -25,4 +25,8 @@ Local contract checks (mocked network, Drive and mail; no messages sent): `node 
 
 The editor supports text, preset vector artwork, basic geometric shapes, uploaded PNG/JPG/WEBP/SVG files, front/back views, drag positioning, size and color adjustments, undo/redo, and an IndexedDB draft on the current browser.
 
+Each face supports multiple independent text components. Use **Chữ > Thêm chữ**, or **Thiết kế > + > Chữ**, to begin a new text draft. Typing creates its own layer; the text dropdown selects an existing layer for editing or deletion. Font, style, color, size, position and text are stored per layer and included in the existing two-face exports.
+
+Check text layer interactions with `node scripts/check-text-components.mjs` (local DOM simulation, no browser or network).
+
 Customers can download both faces together as a ZIP containing separate front and back PNG files.
