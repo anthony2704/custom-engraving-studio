@@ -29,4 +29,6 @@ Each face supports multiple independent text components. Use **Chữ > Thêm ch�
 
 Check text layer interactions with `node scripts/check-text-components.mjs` (local DOM simulation, no browser or network).
 
+Selected images can be resized directly by dragging any corner handle, keeping their aspect ratio and the opposite corner fixed. Handle hit areas use screen pixels for mouse/touch and respect preview zoom. The size slider scales both dimensions, and a completed move/resize gesture is one undo step. Image selection bounds follow the fitted image rather than its old container. Run `node scripts/check-image-resize.mjs` for local geometry and pointer interaction checks.
+
 Customers can download both faces together as a ZIP containing separate front and back PNG files.

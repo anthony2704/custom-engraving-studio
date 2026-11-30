@@ -243,8 +243,46 @@
     const centerY = SAFE.y + SAFE.h * item.y / 100;
     let width, height;
     if (item.type === 'text') ({ width, height } = textMetrics(context, item));
-    else { width = SAFE.w * (item.width || 30) / 100; height = SAFE.h * (item.height || 20) / 100; }
+    else {
+      width = SAFE.w * (item.width || 30) / 100; height = SAFE.h * (item.height || 20) / 100;
+      const image = getImage(item.src);
+      if (image.complete && image.naturalWidth && image.naturalHeight) {
+        const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+        width = image.naturalWidth * scale; height = image.naturalHeight * scale;
+      }
+    }
     return { x: centerX - width / 2, y: centerY - height / 2, width, height, centerX, centerY };
+  }
+  function canvasUnitsPerPixel() {
+    const rect = canvas.getBoundingClientRect();
+    return { x: W / (rect.width || W), y: H / (rect.height || H) };
+  }
+  function selectionFrame(context, item) {
+    const box = itemBounds(context, item);
+    const units = canvasUnitsPerPixel();
+    const padX = item.type === 'image' ? units.x * 3 : 12;
+    const padY = item.type === 'image' ? units.y * 3 : 12;
+    return { x:box.x - padX, y:box.y - padY, width:box.width + padX * 2, height:box.height + padY * 2 };
+  }
+  function frameCorners(frame) {
+    return [
+      { key:'nw', x:frame.x, y:frame.y, sx:-1, sy:-1, cursor:'nwse-resize' },
+      { key:'ne', x:frame.x + frame.width, y:frame.y, sx:1, sy:-1, cursor:'nesw-resize' },
+      { key:'sw', x:frame.x, y:frame.y + frame.height, sx:-1, sy:1, cursor:'nesw-resize' },
+      { key:'se', x:frame.x + frame.width, y:frame.y + frame.height, sx:1, sy:1, cursor:'nwse-resize' }
+    ];
+  }
+  function drawSelection(context, item) {
+    const frame = selectionFrame(context, item); const units = canvasUnitsPerPixel();
+    const isImage = item.type === 'image';
+    context.save(); context.setLineDash(isImage ? [units.x * 4, units.x * 3] : [5, 5]);
+    context.strokeStyle = 'rgba(191,55,51,.92)'; context.lineWidth = isImage ? units.x * 1.2 : 3;
+    context.strokeRect(frame.x, frame.y, frame.width, frame.height);
+    context.setLineDash([]); context.fillStyle = '#fff'; context.strokeStyle = '#bf3733';
+    frameCorners(frame).forEach(({ x, y }) => {
+      context.beginPath(); context.arc(x, y, isImage ? units.x * 5 : 7, 0, Math.PI * 2); context.fill(); context.stroke();
+    });
+    context.restore();
   }
   function drawTextLine(context, item, line, centerX, y, maxWidth, mode) {
     const spacing = Number(item.letterSpacing || 0) + (item.effect === 'spacing' ? 5 : 0);
@@ -302,15 +340,9 @@
           context.drawImage(image, box.centerX - drawW / 2, box.centerY - drawH / 2, drawW, drawH); context.restore();
         }
       }
-      if (selected && item.id === selected) {
-        context.save(); context.setLineDash([5, 5]); context.strokeStyle = 'rgba(191,55,51,.92)'; context.lineWidth = 3;
-        const pad = item.type === 'text' ? 12 : 5;
-        context.strokeRect(box.x - pad, box.y - pad, box.width + pad * 2, box.height + pad * 2);
-        context.setLineDash([]); context.fillStyle = '#fff'; context.strokeStyle = '#bf3733';
-        [[box.x - pad, box.y - pad], [box.x + box.width + pad, box.y - pad], [box.x - pad, box.y + box.height + pad], [box.x + box.width + pad, box.y + box.height + pad]].forEach(([x,y]) => { context.beginPath(); context.arc(x,y,7,0,Math.PI*2); context.fill(); context.stroke(); });
-        context.restore();
-      }
     }
+    const selectedLayer = selected && state.faces[face].find((item) => item.id === selected);
+    if (selectedLayer) drawSelection(context, selectedLayer);
   }  function draw(face = state.face, withGuides = true, selected = state.selectedId) {
     productBase(ctx, face, withGuides);
     drawItems(ctx, face, withGuides ? selected : null);
@@ -401,7 +433,8 @@
       const colors = PALETTE.map((color) => `<button class="color-chip ${item.color === color ? 'is-current' : ''}" data-color="${color}" style="background:${color}" type="button" title="${color}" aria-label="Chọn màu ${color}"></button>`).join('');
       return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa chữ</h3></div><label class="field-label">Nội dung<input id="editText" value="${escapeHtml(item.text)}" maxlength="80" /></label><div class="field-label"><span>Cỡ chữ</span><div class="range-line"><input id="editSize" type="range" min="34" max="126" value="${item.size || 72}" /><output>${item.size || 72}</output></div></div><div class="field-label"><span>Màu chữ</span><div class="color-line">${colors}</div></div></div>`;
     }
-    return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa hình</h3></div><label class="field-label">Kích thước<div class="range-line"><input id="editWidth" type="range" min="12" max="75" value="${item.width || 32}" /><output>${item.width || 32}%</output></div></label><label class="field-label">Độ mờ<div class="range-line"><input id="editOpacity" type="range" min="25" max="100" value="${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}" /><output>${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}%</output></div></label></div>`;
+    const imageWidth = Math.round(itemBounds(ctx, item).width / SAFE.w * 1000) / 10;
+    return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa hình</h3></div><p class="image-resize-note">Kéo một trong bốn góc ảnh trên sản phẩm để phóng to hoặc thu nhỏ.</p><label class="field-label">Kích thước<div class="range-line"><input id="editWidth" type="range" min="1" max="100" step="0.1" value="${imageWidth}" /><output>${imageWidth}%</output></div></label><label class="field-label">Độ mờ<div class="range-line"><input id="editOpacity" type="range" min="25" max="100" value="${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}" /><output>${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}%</output></div></label></div>`;
   }
   function bindSelectedEditor(body) {
     const item = selectedItem(); if (!item) return;
@@ -411,7 +444,11 @@
     if (size) size.addEventListener('input', () => { item.size = Number(size.value); size.nextElementSibling.value = size.value; draw(); saveDraft(); });
     body.querySelectorAll('[data-color]').forEach((button) => button.addEventListener('click', () => { item.color = button.dataset.color; renderAll(); saveDraft(); }));
     const width = body.querySelector('#editWidth');
-    if (width) width.addEventListener('input', () => { item.width = Number(width.value); width.nextElementSibling.value = `${width.value}%`; draw(); saveDraft(); });
+    if (width) width.addEventListener('input', () => {
+      setImageWidth(item, Number(width.value));
+      const value = Math.round(itemBounds(ctx, item).width / SAFE.w * 1000) / 10;
+      width.value = String(value); width.nextElementSibling.value = `${value}%`; draw(); saveDraft();
+    });
     const opacity = body.querySelector('#editOpacity');
     if (opacity) opacity.addEventListener('input', () => { item.opacity = Number(opacity.value) / 100; opacity.nextElementSibling.value = `${opacity.value}%`; draw(); saveDraft(); });
   }
@@ -563,6 +600,47 @@
     const rect = canvas.getBoundingClientRect();
     return { x:(event.clientX - rect.left) * W / rect.width, y:(event.clientY - rect.top) * H / rect.height };
   }
+  function imageScaleLimits(box) {
+    const max = Math.min(SAFE.w / box.width, SAFE.h / box.height);
+    return { min:Math.min(max, 24 / Math.max(box.width, box.height)), max };
+  }
+  function setImageWidth(item, percent) {
+    const box = itemBounds(ctx, item); const limits = imageScaleLimits(box);
+    const scale = Math.max(limits.min, Math.min(limits.max, SAFE.w * percent / 100 / box.width));
+    item.width = box.width * scale / SAFE.w * 100;
+    item.height = box.height * scale / SAFE.h * 100;
+  }
+  function hitResizeHandle(point, pointerType = 'mouse') {
+    const item = selectedItem();
+    if (item?.type !== 'image') return null;
+    const units = canvasUnitsPerPixel(); const radius = pointerType === 'touch' ? 20 : 12;
+    let nearest = null; let distance = Infinity;
+    frameCorners(selectionFrame(ctx, item)).forEach((corner) => {
+      const current = Math.hypot((point.x - corner.x) / units.x, (point.y - corner.y) / units.y);
+      if (current <= radius && current < distance) { nearest = corner; distance = current; }
+    });
+    return nearest;
+  }
+  function imageResizeGeometry(action, point) {
+    const box = action.box;
+    const projectedWidth = box.width + action.sx * (point.x - action.startPoint.x);
+    const projectedHeight = box.height + action.sy * (point.y - action.startPoint.y);
+    const requestedScale = (projectedWidth * box.width + projectedHeight * box.height) / (box.width * box.width + box.height * box.height);
+    const limits = imageScaleLimits(box);
+    const scale = Math.max(limits.min, Math.min(limits.max, requestedScale));
+    const width = box.width * scale; const height = box.height * scale;
+    return {
+      x:(action.anchorX + action.sx * width / 2 - SAFE.x) / SAFE.w * 100,
+      y:(action.anchorY + action.sy * height / 2 - SAFE.y) / SAFE.h * 100,
+      width:width / SAFE.w * 100, height:height / SAFE.h * 100
+    };
+  }
+  function applyPointerGeometry(item, geometry, action) {
+    const changed = Object.entries(geometry).some(([key, value]) => Math.abs(item[key] - value) > 0.000001);
+    if (!changed) return;
+    if (!action.changed) { pushHistory(); action.changed = true; }
+    Object.assign(item, geometry); draw();
+  }
   function hitTest(point) {
     for (let index = activeItems().length - 1; index >= 0; index--) {
       const item = activeItems()[index]; const box = itemBounds(ctx, item); const padding = item.type === 'text' ? 16 : 8;
@@ -570,33 +648,70 @@
     }
     return null;
   }
-  canvas.addEventListener('pointerdown', (event) => {
-    const point = pointerPoint(event); const item = hitTest(point);
+  function handleCanvasPointerDown(event) {
+    if (state.dragging || (event.button !== undefined && event.button !== 0)) return;
+    const point = pointerPoint(event); const handle = hitResizeHandle(point, event.pointerType);
+    if (handle) {
+      const item = selectedItem(); const box = itemBounds(ctx, item);
+      state.dragging = {
+        mode:'resize', id:item.id, pointerId:event.pointerId, face:state.face, changed:false,
+        box, startPoint:point, sx:handle.sx, sy:handle.sy,
+        anchorX:handle.sx < 0 ? box.x + box.width : box.x,
+        anchorY:handle.sy < 0 ? box.y + box.height : box.y
+      };
+      canvas.setPointerCapture(event.pointerId); canvas.style.cursor = handle.cursor; event.preventDefault();
+      return;
+    }
+    const item = hitTest(point);
     if (item) {
       state.selectedId = item.id;
       const box = itemBounds(ctx, item);
-      state.dragging = { id:item.id, dx:box.centerX - point.x, dy:box.centerY - point.y };
+      state.dragging = { mode:'move', id:item.id, pointerId:event.pointerId, face:state.face, changed:false, dx:box.centerX - point.x, dy:box.centerY - point.y };
       canvas.setPointerCapture(event.pointerId); canvas.style.cursor = 'grabbing'; renderPanel(); draw(); event.preventDefault();
     } else {
       state.selectedId = null; renderPanel(); draw();
     }
-  });
-  canvas.addEventListener('pointermove', (event) => {
-    if (!state.dragging) { canvas.style.cursor = hitTest(pointerPoint(event)) ? 'grab' : 'crosshair'; return; }
-    const item = activeItems().find((layer) => layer.id === state.dragging.id); if (!item) return;
+  }
+  function handleCanvasPointerMove(event) {
     const point = pointerPoint(event);
-    item.x = Math.max(2, Math.min(98, ((point.x + state.dragging.dx - SAFE.x) / SAFE.w) * 100));
-    item.y = Math.max(2, Math.min(98, ((point.y + state.dragging.dy - SAFE.y) / SAFE.h) * 100));
-    draw();
-  });
-  const stopDrag = () => { if (state.dragging) { state.dragging = null; canvas.style.cursor = 'grab'; renderPanel(); saveDraft(); } };
-  canvas.addEventListener('pointerup', stopDrag); canvas.addEventListener('pointercancel', stopDrag); canvas.addEventListener('lostpointercapture', stopDrag);
+    const action = state.dragging;
+    if (!action) {
+      const handle = hitResizeHandle(point, event.pointerType);
+      canvas.style.cursor = handle ? handle.cursor : hitTest(point) ? 'grab' : 'crosshair';
+      return;
+    }
+    if (event.pointerId !== action.pointerId || state.face !== action.face) return;
+    const item = activeItems().find((layer) => layer.id === action.id); if (!item) return;
+    if (action.mode === 'resize') {
+      const units = canvasUnitsPerPixel();
+      if (!action.changed && Math.hypot((point.x - action.startPoint.x) / units.x, (point.y - action.startPoint.y) / units.y) < .5) return;
+      applyPointerGeometry(item, imageResizeGeometry(action, point), action);
+    } else {
+      applyPointerGeometry(item, {
+        x:Math.max(2, Math.min(98, ((point.x + action.dx - SAFE.x) / SAFE.w) * 100)),
+        y:Math.max(2, Math.min(98, ((point.y + action.dy - SAFE.y) / SAFE.h) * 100))
+      }, action);
+    }
+  }
+  function stopPointerAction(event) {
+    const action = state.dragging;
+    if (!action || (event?.pointerId !== undefined && event.pointerId !== action.pointerId)) return;
+    state.dragging = null;
+    if (canvas.hasPointerCapture?.(action.pointerId)) canvas.releasePointerCapture(action.pointerId);
+    canvas.style.cursor = 'grab'; renderPanel();
+    if (action.changed) saveDraft();
+  }
+  canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+  canvas.addEventListener('pointermove', handleCanvasPointerMove);
+  canvas.addEventListener('pointerup', stopPointerAction);
+  canvas.addEventListener('pointercancel', stopPointerAction);
+  canvas.addEventListener('lostpointercapture', stopPointerAction);
 
   function showToast(message) {
     const toast = document.querySelector('#toast'); toast.textContent = message; toast.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
   }
-  function setFace(face) { state.face = face; state.selectedId = state.faces[face].length ? state.faces[face][state.faces[face].length - 1].id : null; renderAll(); }
+  function setFace(face) { stopPointerAction(); state.face = face; state.selectedId = state.faces[face].length ? state.faces[face][state.faces[face].length - 1].id : null; renderAll(); }
   function setTab(tab) { state.tab = tab; state.addMenuOpen = false; renderAll(); }
   function startNewText() {
     state.selectedId = null; state.tab = 'text'; state.addMenuOpen = false;
