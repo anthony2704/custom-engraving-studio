@@ -199,4 +199,17 @@ await check('draft storage keeps Zorro models separate while root and Classic sh
   for (const route of ['/', '/san-pham/classic/']) assert.equal((await fixture(route, { storage }).app.readDraft()).faces.front[0].id, 'legacy-text');
 });
 
+await check('submission completion returns to the selected known model and rejects arbitrary return paths', async () => {
+  const page = await readFile(new URL('submit-complete.html', root), 'utf8');
+  const script = [...page.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map((match) => match[1]).find((value) => value.includes('returnToDesign'));
+  assert.ok(script, 'Missing actual product-aware completion script');
+  for (const [id, expected] of [['z91328c', 'z91328c'], ['z6007a', 'z6007a'], ['classic', 'classic'], ['//outside.example', 'classic']]) {
+    const elements = new Map(); const context = { window: { ZORRO_PRODUCTS: clone(defaultProducts.window.ZORRO_PRODUCTS), location: { search: '?product=' + encodeURIComponent(id) } }, URLSearchParams,
+      document: { querySelector(selector) { if (!elements.has(selector)) elements.set(selector, node()); return elements.get(selector); } } };
+    vm.runInNewContext(script, context);
+    assert.equal(elements.get('#returnToDesign').href, `/san-pham/${expected}/`);
+    assert.ok(elements.get('#submittedProduct').textContent.includes(expected === 'classic' ? 'Classic' : context.window.ZORRO_PRODUCTS.find((product) => product.id === expected).name));
+  }
+});
+
 process.stdout.write(`Checked ${passed} product editor contracts with local in-memory photos and storage; no network or emails.\n`);
