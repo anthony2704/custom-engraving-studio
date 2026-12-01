@@ -37,8 +37,11 @@ window.ZORRO_PRODUCTS = [
   { id:'z9978b', name:'Zorro Z9978B', code:'Z9978B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z8268b', name:'Zorro Z8268B', code:'Z8268B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z8265b', name:'Zorro Z8265B', code:'Z8265B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
-  { id:'vang-tron', name:'Vàng Trơn Zorro', code:'', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
-  { id:'bac-tron', name:'Bạc Trơn Zorro', code:'', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
-  { id:'dong-do-copper', name:'Đồng Đỏ Copper', code:'', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
+  { id:'vang-tron', name:'Vàng Trơn Zorro', code:'', images:{ front:'', back:'' }, editor:{ imageFit:'contain',
+    engravingArea:{ x:74 / 900, y:74 / 1350, width:752 / 900, height:1197 / 1350, radius:26 / 900 } } },
+  { id:'bac-tron', name:'Bạc Trơn Zorro', code:'', images:{ front:'', back:'' }, editor:{ imageFit:'contain',
+    engravingArea:{ x:74 / 900, y:74 / 1350, width:752 / 900, height:1197 / 1350, radius:26 / 900 } } },
+  { id:'dong-do-copper', name:'Đồng Đỏ Copper', code:'', images:{ front:'', back:'' }, editor:{ imageFit:'contain',
+    engravingArea:{ x:74 / 900, y:74 / 1350, width:752 / 900, height:1197 / 1350, radius:26 / 900 } } },
   { id:'zc5-slim', name:'ZC5-Slim', code:'ZC5-Slim', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } }
 ];

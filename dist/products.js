@@ -17,8 +17,8 @@ window.ZORRO_PRODUCTS = [
     "name": "Zorro Z92070",
     "code": "Z92070",
     "images": {
-      "front": "",
-      "back": ""
+      "front": "/products/z92070/front.png",
+      "back": "/products/z92070/back.png"
     },
     "editor": {
       "imageFit": "contain"
@@ -237,11 +237,18 @@ window.ZORRO_PRODUCTS = [
     "name": "Vàng Trơn Zorro",
     "code": "",
     "images": {
-      "front": "",
-      "back": ""
+      "front": "/products/vang-tron/front.png",
+      "back": "/products/vang-tron/back.png"
     },
     "editor": {
-      "imageFit": "contain"
+      "imageFit": "contain",
+      "engravingArea": {
+        "x": 0.08222222222222222,
+        "y": 0.054814814814814816,
+        "width": 0.8355555555555556,
+        "height": 0.8866666666666667,
+        "radius": 0.028888888888888888
+      }
     }
   },
   {
@@ -249,11 +256,18 @@ window.ZORRO_PRODUCTS = [
     "name": "Bạc Trơn Zorro",
     "code": "",
     "images": {
-      "front": "",
-      "back": ""
+      "front": "/products/bac-tron/front.png",
+      "back": "/products/bac-tron/back.png"
     },
     "editor": {
-      "imageFit": "contain"
+      "imageFit": "contain",
+      "engravingArea": {
+        "x": 0.08222222222222222,
+        "y": 0.054814814814814816,
+        "width": 0.8355555555555556,
+        "height": 0.8866666666666667,
+        "radius": 0.028888888888888888
+      }
     }
   },
   {
@@ -261,11 +275,18 @@ window.ZORRO_PRODUCTS = [
     "name": "Đồng Đỏ Copper",
     "code": "",
     "images": {
-      "front": "",
-      "back": ""
+      "front": "/products/dong-do-copper/front.png",
+      "back": "/products/dong-do-copper/back.png"
     },
     "editor": {
-      "imageFit": "contain"
+      "imageFit": "contain",
+      "engravingArea": {
+        "x": 0.08222222222222222,
+        "y": 0.054814814814814816,
+        "width": 0.8355555555555556,
+        "height": 0.8866666666666667,
+        "radius": 0.028888888888888888
+      }
     }
   },
   {

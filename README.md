@@ -14,6 +14,8 @@ Each Zorro editor saves an independent browser draft under `product:<id>`; Class
 
 Photographed products can define `editor.engravingArea:{front:{x,y,width,height,radius},back:{...}}`. Coordinates and dimensions are fractions of the original, uncropped photo; radius is a fraction of its smaller dimension. This keeps calibrated guides aligned with the product after margin trimming and scaling. Z91328C is calibrated separately on both photos, with an even inset inside the silver panel and rounded corners. An explicit legacy `editor.bounds` still takes precedence. Guides appear only while editing and are omitted from PNG previews, downloads and submitted images.
 
+The shop's three plain models explicitly reuse the existing Classic material previews: `vang-tron` uses gold, `bac-tron` uses silver, and `dong-do-copper` uses copper. Their `front.png` and `back.png` are clean 900×1350 renders from the Classic Canvas renderer, without customer artwork or editing guides. Their normalized engraving regions match Classic's original safe area. These files can later be replaced through the same photo-import folders.
+
 Run `node scripts/sync-static.mjs` to prepare `dist/`, including the collection, Classic designer, all 22 Zorro editor pages with model-specific titles/descriptions, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
 
 ## Receiving customer designs
