@@ -9,7 +9,7 @@
   const SAFE = { x: 74, y: 74, w: 752, h: 1197 };
   const FINISHES = {
     classic: { label: 'Classic vàng xước', left: '#bd8c52', mid: '#f2d9a8', right: '#d2a36a', edge: '#704822' },
-    black: { label: 'Đen matte', left: '#101418', mid: '#303a41', right: '#151c22', edge: '#050709' },
+    copper: { label: 'Đồng đỏ', left: '#d99160', mid: '#efb181', right: '#d18a55', edge: '#602b19' },
     silver: { label: 'Bạc xước', left: '#c3c3bb', mid: '#e6e5d8', right: '#cdccc1', edge: '#686b67' }
   };
   const PALETTE = ['#111111', '#929292', '#ffffff', '#4598de', '#55bf61', '#f0d94a', '#f28c2e', '#e94132'];
@@ -103,7 +103,7 @@
   function restoreSnapshot(serialized) {
     const snapshot = JSON.parse(serialized);
     state.faces = snapshot.faces;
-    state.finish = snapshot.finish === 'navy' ? 'classic' : (snapshot.finish || 'classic');
+    state.finish = normalizeFinish(snapshot.finish);
     const current = state.faces[state.face];
     state.selectedId = current.length ? current[current.length - 1].id : null;
     renderAll();
@@ -129,6 +129,11 @@
     redoButton.classList.toggle('is-muted', !state.redo.length);
   }
   function activeItems() { return state.faces[state.face]; }
+  function normalizeFinish(finish) {
+    if (finish === 'black') return 'copper';
+    if (finish === 'navy') return 'classic';
+    return Object.hasOwn(FINISHES, finish) ? finish : 'classic';
+  }
   function makeId() { return `layer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`; }
   function addItem(item) {
     if (item.type === 'image' && activeItems().filter((layer) => layer.type === 'image').length >= 10) {
@@ -170,6 +175,7 @@
 
   function productBase(context, face, withGuides) {
     if (state.finish === 'silver') { drawSilverProduct(context, face, withGuides); return; }
+    if (state.finish === 'copper') { drawCopperProduct(context, face, withGuides); return; }
     const finish = FINISHES[state.finish] || FINISHES.classic;
     context.clearRect(0, 0, W, H);
     context.save();
@@ -279,6 +285,63 @@
     context.restore();
     if (withGuides) {
       context.save(); context.setLineDash([8, 8]); context.strokeStyle = 'rgba(91,103,88,.56)'; context.lineWidth = 2;
+      roundedRect(context, SAFE.x, SAFE.y, SAFE.w, SAFE.h, 26); context.stroke(); context.restore();
+    }
+  }
+
+  function drawCopperProduct(context, face, withGuides) {
+    context.clearRect(0, 0, W, H);
+    context.save();
+    context.shadowColor = 'rgba(45,25,17,.26)'; context.shadowBlur = 34; context.shadowOffsetY = 18;
+    const rim = context.createLinearGradient(42, 0, 858, 0);
+    [[0,'#6b2e18'],[.012,'#ffd7a8'],[.027,'#eaa66e'],[.046,'#a9552b'],[.075,'#edb17e'],[.5,'#e4a174'],[.94,'#bd6736'],[.973,'#f2b471'],[.989,'#8e391b'],[1,'#451c10']].forEach(([stop,color]) => rim.addColorStop(stop,color));
+    roundedRect(context, 42, 30, 816, 1290, 48); context.fillStyle = rim; context.fill();
+    context.restore();
+
+    context.save(); roundedRect(context, 61, 47, 778, 1252, 35); context.clip();
+    const faceTone = context.createLinearGradient(61, 0, 839, 0);
+    [[0,'#efb88e'],[.18,'#f2b88c'],[.53,'#eeb080'],[.82,'#e6a476'],[1,'#d9915e']].forEach(([stop,color]) => faceTone.addColorStop(stop,color));
+    context.fillStyle = faceTone; context.fillRect(61, 47, 778, 1252);
+    const verticalTone = context.createLinearGradient(0, 47, 0, 1299);
+    [[0,'rgba(255,229,195,.14)'],[.25,'rgba(255,230,202,.025)'],[.42,'rgba(111,48,24,.025)'],[.73,'rgba(255,218,179,.04)'],[1,'rgba(111,45,22,.06)']].forEach(([stop,color]) => verticalTone.addColorStop(stop,color));
+    context.fillStyle = verticalTone; context.fillRect(61, 47, 778, 1252);
+    const reflection = context.createLinearGradient(50, 920, 790, 1170);
+    [[0,'rgba(255,239,213,.16)'],[.16,'rgba(255,235,205,.10)'],[.35,'rgba(255,230,204,0)'],[.52,'rgba(255,235,206,.065)'],[.74,'rgba(255,229,200,0)'],[1,'rgba(89,31,14,.035)']].forEach(([stop,color]) => reflection.addColorStop(stop,color));
+    context.fillStyle = reflection; context.fillRect(61, 47, 778, 1252);
+    for (let i = 0; i < 100; i += 1) {
+      const x = 75 + i * 131 % 700; const y = 62 + i * 197 % 1210;
+      context.beginPath(); context.moveTo(x, y); context.lineTo(Math.min(835, x + 12 + i * 29 % 80), y + (i % 5 - 2) * .8);
+      context.strokeStyle = i % 4 === 0 ? 'rgba(103,45,24,.05)' : 'rgba(255,227,196,.12)'; context.lineWidth = .55; context.stroke();
+    }
+    context.restore();
+
+    context.save();
+    const lowerEdge = context.createLinearGradient(0, 1291, 0, 1320);
+    [[0,'rgba(255,204,151,0)'],[.35,'rgba(255,213,160,.7)'],[.6,'rgba(124,52,24,.65)'],[.84,'rgba(48,18,10,.88)'],[1,'rgba(205,125,73,.6)']].forEach(([stop,color]) => lowerEdge.addColorStop(stop,color));
+    roundedRect(context, 43, 31, 814, 1288, 47); context.clip();
+    context.fillStyle = lowerEdge; context.fillRect(42, 1291, 816, 29);
+    context.restore();
+    context.save();
+    context.strokeStyle = 'rgba(255,219,176,.84)'; context.lineWidth = 2;
+    roundedRect(context, 51, 38, 798, 1274, 42); context.stroke();
+    context.strokeStyle = 'rgba(121,52,26,.52)'; context.lineWidth = 1.5;
+    roundedRect(context, 61, 47, 778, 1252, 35); context.stroke();
+    context.strokeStyle = 'rgba(85,35,18,.85)'; context.lineWidth = 4;
+    context.beginPath(); context.moveTo(47, 529); context.lineTo(853, 529); context.stroke();
+    context.strokeStyle = 'rgba(255,213,165,.8)'; context.lineWidth = 1.5;
+    context.beginPath(); context.moveTo(49, 533); context.lineTo(851, 533); context.stroke();
+    const hingeX = face === 'front' ? 13 : 842;
+    const hinge = context.createLinearGradient(hingeX, 0, hingeX + 45, 0);
+    [[0,'#854023'],[.24,'#f4bd87'],[.49,'#c17c4d'],[.68,'#edb57c'],[1,'#652b17']].forEach(([stop,color]) => hinge.addColorStop(stop,color));
+    roundedRect(context, hingeX, 503, 45, 52, 14); context.fillStyle = hinge; context.fill();
+    context.strokeStyle = 'rgba(100,43,21,.82)'; context.lineWidth = 2;
+    roundedRect(context, hingeX + 8, 509, 26, 39, 10); context.stroke();
+    context.fillStyle = '#a15e35';
+    context.beginPath(); context.arc(hingeX + 21, 517, 3, 0, Math.PI * 2); context.fill();
+    context.beginPath(); context.arc(hingeX + 21, 540, 3, 0, Math.PI * 2); context.fill();
+    context.restore();
+    if (withGuides) {
+      context.save(); context.setLineDash([8, 8]); context.strokeStyle = 'rgba(255,239,215,.85)'; context.lineWidth = 2;
       roundedRect(context, SAFE.x, SAFE.y, SAFE.w, SAFE.h, 26); context.stroke(); context.restore();
     }
   }
@@ -420,7 +483,7 @@
     });
     document.querySelectorAll('.mini-lighter, .summary-swatch').forEach((swatch) => {
       swatch.classList.toggle('is-silver', state.finish === 'silver');
-      swatch.classList.toggle('is-black', state.finish === 'black');
+      swatch.classList.toggle('is-copper', state.finish === 'copper');
     });
   }
   function updateImageCount() {
@@ -1031,7 +1094,7 @@
 
   (async () => {
     const saved = await readDraft();
-    if (saved?.faces?.front && saved?.faces?.back) { state.faces = saved.faces; state.finish = saved.finish === 'navy' ? 'classic' : (saved.finish || 'classic'); }
+    if (saved?.faces?.front && saved?.faces?.back) { state.faces = saved.faces; state.finish = normalizeFinish(saved.finish); }
     const allImages = [...state.faces.front, ...state.faces.back].filter((item) => item.type === 'image');
     allImages.forEach((item) => getImage(item.src));
     state.selectedId = activeItems().length ? activeItems()[activeItems().length - 1].id : null;

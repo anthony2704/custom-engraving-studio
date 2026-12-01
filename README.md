@@ -25,7 +25,7 @@ Local contract checks (mocked network, Drive and mail; no messages sent): `node 
 
 The editor supports text, preset vector artwork, basic geometric shapes, uploaded PNG/JPG/WEBP/SVG files, front/back views, drag positioning, size and color adjustments, undo/redo, and an IndexedDB draft on the current browser.
 
-Product finish choices stay above the preview from the initial empty design and across all tool tabs. Choosing a finish preserves both faces' artwork and supports undo/redo. Check with `node scripts/check-finish-picker.mjs`.
+Product finish choices — Vàng xước, Bạc xước, Đồng đỏ — stay above the preview from the initial empty design and across all tool tabs. Choosing a finish preserves both faces' artwork and supports undo/redo. Historical black finish drafts normalize to copper without removing artwork. Check with `node scripts/check-finish-picker.mjs`.
 
 Each face supports multiple independent text components. Use **Chữ > Thêm chữ**, or **Thiết kế > + > Chữ**, to begin a new text draft. Typing creates its own layer; the text dropdown selects an existing layer for editing or deletion. Font, style, color, size, position and text are stored per layer and included in the existing two-face exports.
 
@@ -33,6 +33,6 @@ Check text layer interactions with `node scripts/check-text-components.mjs` (loc
 
 Selected images can be resized directly by dragging any corner handle, keeping their aspect ratio and the opposite corner fixed. Handle hit areas use screen pixels for mouse/touch and respect preview zoom. The size slider scales both dimensions, and a completed move/resize gesture is one undo step. Image selection bounds follow the fitted image rather than its old container. Run `node scripts/check-image-resize.mjs` for local geometry and pointer interaction checks.
 
-Brushed silver has a dedicated Canvas material with a bright warm-neutral face, fine deterministic grain and chrome edges/hinge. Its front/back previews and exports use the same renderer. Check material isolation and guide-free exports with `node scripts/check-silver-finish.mjs`.
+Brushed silver and copper have dedicated Canvas materials: silver has a bright warm-neutral face, fine grain and chrome edges; copper has a polished orange-red face and matching copper rim/hinge. Front/back previews and exports use the same deterministic renderers. Check material isolation and guide-free exports with `node scripts/check-silver-finish.mjs`.
 
 Customers can download both faces together as a ZIP containing separate front and back PNG files.

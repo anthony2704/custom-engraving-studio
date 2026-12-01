@@ -60,19 +60,20 @@ function canvasRecorder() {
 let passed = 0;
 async function check(name, callback) { await callback(); passed += 1; process.stdout.write(`PASS ${name}\n`); }
 
-// Actual product renderer checks follow the silver implementation.
+// Actual product renderer checks cover silver, copper, and the original gold.
 function renderer() {
   const state = { finish: 'silver', faces: { front: [], back: [] } }; const outputs = []; const itemCalls = [];
   const preamble = source.slice(source.indexOf('  const W ='), source.indexOf('  const PALETTE ='));
   const names = ['roundedRect', 'productBase', 'drawSilverProduct', 'exportFace', 'renderFaceDataUrl'];
   if (source.includes('function drawSilverSurface(')) names.push('drawSilverSurface');
+  names.push('drawCopperProduct');
   const document = { createElement(tag) {
     assert.equal(tag, 'canvas'); const context = canvasRecorder(); outputs.push(context);
     return { getContext: () => context, toBlob: (callback) => callback(new Blob(['mock-png'], { type: 'image/png' })), toDataURL: () => 'data:image/png;base64,bW9jaw==' };
   } };
   const sandbox = { state, document, outputs, itemCalls, Blob, console };
   const stubs = `async function ensureImages() {} function drawItems(context, face, selected) { itemCalls.push({face, selected}); }`;
-  vm.runInNewContext(`${preamble}\n${names.map(actualFunction).join('\n')}\n${stubs}\nconst originalSilver = drawSilverProduct; let silverCalls = 0; drawSilverProduct = (...args) => { silverCalls++; return originalSilver(...args); }; globalThis.renderer = {state, ${names.join(',')}, get silverCalls() { return silverCalls; }, get SAFE() { return SAFE; }};`, sandbox);
+  vm.runInNewContext(`${preamble}\n${names.map(actualFunction).join('\n')}\n${stubs}\nconst originalSilver = drawSilverProduct; let silverCalls = 0; drawSilverProduct = (...args) => { silverCalls++; return originalSilver(...args); }; const originalCopper = drawCopperProduct; let copperCalls = 0; drawCopperProduct = (...args) => { copperCalls++; return originalCopper(...args); }; globalThis.renderer = {state, ${names.join(',')}, get silverCalls() { return silverCalls; }, get copperCalls() { return copperCalls; }, get SAFE() { return SAFE; }};`, sandbox);
   const api = sandbox.renderer;
   return { api, outputs, itemCalls, draw(finish, face = 'front', guides = false) {
     state.finish = finish; const context = canvasRecorder(); api.productBase(context, face, guides); return context;
@@ -132,13 +133,15 @@ await check('fine brushed lines are deterministic between repeated renders and b
   assert.deepEqual(grain(first), grain(fixture.draw('silver', 'back')));
 });
 
-await check('gold, black and unknown fallback retain their own renderer and balanced state', () => {
+await check('gold, copper and unknown fallback retain their own renderer and balanced state', () => {
   const fixture = renderer();
-  for (const finish of ['classic', 'black', 'unknown']) {
+  for (const finish of ['classic', 'copper', 'unknown']) {
     for (const face of ['front', 'back']) {
       for (const guides of [false, true]) {
+        const beforeCopper = fixture.api.copperCalls;
         const context = fixture.draw(finish, face, guides);
         assert.equal(fixture.api.silverCalls, 0); assert.equal(context.depth, 0); assert.deepEqual(context.getLineDash(), []);
+        assert.equal(fixture.api.copperCalls - beforeCopper, finish === 'copper' ? 1 : 0);
         assert.equal(context.calls.filter((call) => call.op === 'clearRect').length, 1);
         assert.ok(context.calls.some((call) => call.op === 'fill'));
         assert.equal(dashedStrokes(context).length, guides ? 1 : 0);
@@ -164,4 +167,49 @@ await check('both actual PNG export paths omit engraving guides and selection ha
   for (const context of fixture.outputs) { assert.equal(dashedStrokes(context).length, 0); assert.equal(context.depth, 0); }
 });
 
-process.stdout.write(`Checked ${passed} silver renderer contracts using actual product drawing functions.\n`);
+for (const face of ['front', 'back']) {
+  for (const withGuides of [false, true]) {
+    await check(`copper ${face} uses its own renderer with balanced context (guides ${withGuides})`, () => {
+      const fixture = renderer(); const context = fixture.draw('copper', face, withGuides);
+      assert.equal(fixture.api.copperCalls, 1); assert.equal(fixture.api.silverCalls, 0);
+      assert.equal(context.depth, 0); assert.equal(context.shadowBlur, 0); assert.equal(context.globalAlpha, 1);
+      assert.deepEqual(context.getLineDash(), []);
+      assert.equal(context.calls.filter((call) => call.op === 'clearRect').length, 1);
+      assert.ok(context.calls.some((call) => call.op === 'fillRect'));
+      assert.equal(dashedStrokes(context).length, withGuides ? 1 : 0);
+    });
+  }
+}
+
+await check('copper has warm reddish metal paints distinct from gold and silver without changing their output', () => {
+  const fixture = renderer(); const copper = fixture.draw('copper'); const silver = fixture.draw('silver'); const gold = fixture.draw('classic');
+  const colors = (context) => context.calls.flatMap((call) => [call.paint?.fillStyle, call.paint?.strokeStyle].filter((paint) => paint && typeof paint === 'object').flatMap((gradient) => gradient.stops || []).map(({ color }) => rgb(color)));
+  const copperColors = colors(copper);
+  assert.ok(copperColors.some(([red, green, blue]) => red - green > 30 && red - blue > 50), 'Expected saturated warm copper highlights/shadows');
+  const warmHinge = hingePaint(copper).paint.fillStyle.stops.map(({ color }) => rgb(color));
+  assert.ok(warmHinge.some(([red, green, blue]) => red > green && green > blue && red - blue > 50), 'Expected copper hinge metal');
+  assert.notDeepEqual(copper.calls, gold.calls); assert.notDeepEqual(copper.calls, silver.calls);
+  assert.deepEqual(fixture.draw('classic').calls, gold.calls); assert.deepEqual(fixture.draw('silver').calls, silver.calls);
+});
+
+await check('copper front/back hardware placement is mirrored and every render is deterministic', () => {
+  const fixture = renderer(); const front = fixture.draw('copper', 'front'); const back = fixture.draw('copper', 'back');
+  const frontHinge = hingePaint(front).path.find((segment) => segment.op === 'roundRect').args;
+  const backHinge = hingePaint(back).path.find((segment) => segment.op === 'roundRect').args;
+  assert.ok(frontHinge[0] < 42); assert.ok(backHinge[0] > 816);
+  assert.deepEqual(front.calls, fixture.draw('copper', 'front').calls); assert.deepEqual(back.calls, fixture.draw('copper', 'back').calls);
+});
+
+await check('copper shared engraving guides are absent from actual PNG exports', async () => {
+  const fixture = renderer(); const guided = fixture.draw('copper', 'front', true);
+  const guide = dashedStrokes(guided)[0]; const rect = guide.path.find((segment) => segment.op === 'roundRect').args;
+  assert.deepEqual(rect.slice(0, 4), [fixture.api.SAFE.x, fixture.api.SAFE.y, fixture.api.SAFE.w, fixture.api.SAFE.h]);
+  fixture.api.state.finish = 'copper';
+  const front = await fixture.api.exportFace('front'); const back = fixture.api.renderFaceDataUrl('back');
+  assert.equal(front.blob.type, 'image/png'); assert.ok(back.startsWith('data:image/png;'));
+  assert.equal(fixture.outputs.length, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(fixture.itemCalls)), [{ face: 'front', selected: null }, { face: 'back', selected: null }]);
+  for (const context of fixture.outputs) { assert.equal(dashedStrokes(context).length, 0); assert.equal(context.depth, 0); }
+});
+
+process.stdout.write(`Checked ${passed} material renderer contracts using actual product drawing functions.\n`);

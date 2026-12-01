@@ -52,13 +52,23 @@ function editor() {
     querySelectorAll(selector) { return selector === '[data-finish]' ? buttons : selector === '.mini-lighter, .summary-swatch' ? swatches : []; },
   };
   const preamble = source.slice(source.indexOf('  const W ='), source.indexOf('  const canvas ='));
-  const names = ['clone', 'pushHistory', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'selectedItem', 'escapeHtml', 'renderDesignPanel', 'renderAll', 'setFinish'];
+  const names = ['clone', 'normalizeFinish', 'pushHistory', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'selectedItem', 'escapeHtml', 'renderDesignPanel', 'renderAll', 'setFinish'];
   const sandbox = { document, effects, console };
   const stubs = `function draw() { effects.draws++; } function renderPanel() { effects.renders++; } function saveDraft() { effects.saves++; } function updateHistoryButtons() {} function updateImageCount() {} function stopPointerAction() { effects.stops++; } function addOptionsMarkup() { return '<button>+</button>'; } function bindAddOptions() {} `;
   const bindLine = source.split(/\r?\n/).find((line) => line.includes("querySelectorAll('[data-finish]')") && line.includes('addEventListener'));
   assert.ok(bindLine, 'Missing initial finish button click binding');
-  vm.runInNewContext(`${preamble}\n${names.map(actualFunction).join('\n')}\n${stubs}\n${bindLine}\nglobalThis.editor = { state, FINISHES, ${names.join(',')} };`, sandbox);
-  return { ...sandbox.editor, buttons, swatches, effects, button: (key) => { const button = buttons.find((option) => option.dataset.finish === key); assert.ok(button, `Missing finish button ${key}`); return button; } };
+  const context = vm.createContext(sandbox);
+  vm.runInContext(`${preamble}\n${names.map(actualFunction).join('\n')}\n${stubs}\n${bindLine}\nglobalThis.editor = { state, FINISHES, ${names.join(',')} };`, context);
+  return { ...sandbox.editor, buttons, swatches, effects,
+    async initialize(saved) {
+      sandbox.readDraft = async () => structuredClone(saved);
+      const initialization = source.slice(source.lastIndexOf('  (async () => {'), source.lastIndexOf('\n})();')).trim();
+      assert.ok(initialization.startsWith('(async'), 'Missing actual draft initialization');
+      vm.runInContext(`globalThis.initialization = ${initialization}`, context);
+      await sandbox.initialization;
+    },
+    button: (key) => { const button = buttons.find((option) => option.dataset.finish === key); assert.ok(button, `Missing finish button ${key}`); return button; }
+  };
 }
 
 let passed = 0;
@@ -82,7 +92,7 @@ check('initial HTML exposes all three labeled finish choices outside the editor 
 
 check('finish buttons work on a completely empty design and add no image or text layers', () => {
   const fixture = editor();
-  for (const finish of ['silver', 'black', 'classic']) {
+  for (const finish of ['silver', 'copper', 'classic']) {
     fixture.button(finish).click(); assert.equal(fixture.state.finish, finish);
     assert.equal(fixture.state.faces.front.length, 0); assert.equal(fixture.state.faces.back.length, 0);
     assert.equal(fixture.button(finish).getAttribute('aria-pressed'), 'true');
@@ -117,11 +127,11 @@ check('invalid and already-selected finish values create no history, save, redra
 });
 
 check('undo and redo restore product finish and synchronize ARIA/current indicators', () => {
-  const fixture = editor(); fixture.button('silver').click(); fixture.button('black').click();
+  const fixture = editor(); fixture.button('silver').click(); fixture.button('copper').click();
   fixture.undo(); assert.equal(fixture.state.finish, 'silver'); assert.equal(fixture.button('silver').getAttribute('aria-pressed'), 'true');
   fixture.undo(); assert.equal(fixture.state.finish, 'classic'); assert.equal(fixture.button('classic').getAttribute('aria-pressed'), 'true');
   fixture.redo(); assert.equal(fixture.state.finish, 'silver'); assert.equal(fixture.button('silver').classList.contains('is-current'), true);
-  fixture.redo(); assert.equal(fixture.state.finish, 'black'); assert.equal(fixture.button('black').getAttribute('aria-pressed'), 'true');
+  fixture.redo(); assert.equal(fixture.state.finish, 'copper'); assert.equal(fixture.button('copper').getAttribute('aria-pressed'), 'true');
   assert.equal(fixture.state.faces.front.length + fixture.state.faces.back.length, 0);
 });
 
@@ -131,8 +141,8 @@ check('empty design panel does not own or remove the persistent stage finish con
   assert.ok(body.innerHTML.includes('Chưa có thành phần nào'));
   assert.equal(body.innerHTML.includes('data-finish='), false);
   fixture.button('silver').click(); assert.equal(fixture.state.finish, 'silver');
-  fixture.state.tab = 'upload'; fixture.renderAll(); fixture.button('black').click();
-  assert.equal(fixture.state.finish, 'black'); assert.equal(fixture.state.tab, 'upload');
+  fixture.state.tab = 'upload'; fixture.renderAll(); fixture.button('copper').click();
+  assert.equal(fixture.state.finish, 'copper'); assert.equal(fixture.state.tab, 'upload');
 });
 
 check('repeated panel updates keep exactly one click listener per finish control', () => {
@@ -142,14 +152,46 @@ check('repeated panel updates keep exactly one click listener per finish control
   fixture.button('silver').click(); assert.equal(fixture.state.undo.length, 1); assert.equal(fixture.effects.saves, 1);
 });
 
-check('silver and black finish selections update both face thumbnails and summary swatch', () => {
+check('silver and copper finish selections update both face thumbnails and summary swatch', () => {
   const fixture = editor();
   fixture.button('silver').click();
-  for (const swatch of fixture.swatches) { assert.equal(swatch.classList.contains('is-silver'), true); assert.equal(swatch.classList.contains('is-black'), false); }
-  fixture.button('black').click();
-  for (const swatch of fixture.swatches) { assert.equal(swatch.classList.contains('is-silver'), false); assert.equal(swatch.classList.contains('is-black'), true); }
+  for (const swatch of fixture.swatches) { assert.equal(swatch.classList.contains('is-silver'), true); assert.equal(swatch.classList.contains('is-copper'), false); }
+  fixture.button('copper').click();
+  for (const swatch of fixture.swatches) { assert.equal(swatch.classList.contains('is-silver'), false); assert.equal(swatch.classList.contains('is-copper'), true); }
   fixture.button('classic').click();
-  for (const swatch of fixture.swatches) { assert.equal(swatch.classList.contains('is-silver'), false); assert.equal(swatch.classList.contains('is-black'), false); }
+  for (const swatch of fixture.swatches) { assert.equal(swatch.classList.contains('is-silver'), false); assert.equal(swatch.classList.contains('is-copper'), false); }
 });
+
+check('current finishes remain available while retired black and navy values migrate predictably', () => {
+  const fixture = editor();
+  for (const finish of ['classic', 'silver', 'copper']) assert.equal(fixture.normalizeFinish(finish), finish);
+  assert.equal(fixture.normalizeFinish('black'), 'copper'); assert.equal(fixture.normalizeFinish('navy'), 'classic');
+  for (const finish of ['unknown', '__proto__', 'toString', '', undefined, null]) assert.equal(fixture.normalizeFinish(finish), 'classic');
+  assert.equal(fixture.buttons.some((button) => button.dataset.finish === 'black'), false);
+  assert.equal(fixture.FINISHES.black, undefined);
+  assert.ok(initialButtons().find((entry) => entry.attrs['data-finish'] === 'copper').body.includes('Đồng đỏ'));
+});
+
+check('restoring old black snapshots selects copper without losing either face artwork', () => {
+  const fixture = editor();
+  const faces = { front: [{ id: 'first', type: 'text', text: 'Front' }], back: [{ id: 'second', type: 'text', text: 'Back' }] };
+  fixture.restoreSnapshot(JSON.stringify({ faces, finish: 'black' }));
+  assert.equal(fixture.state.finish, 'copper'); assert.equal(fixture.button('copper').getAttribute('aria-pressed'), 'true');
+  assert.equal(JSON.stringify(fixture.state.faces), JSON.stringify(faces));
+  assert.equal(fixture.state.selectedId, 'first');
+  fixture.restoreSnapshot(JSON.stringify({ faces, finish: 'navy' })); assert.equal(fixture.state.finish, 'classic');
+  fixture.restoreSnapshot(JSON.stringify({ faces, finish: 'unknown' })); assert.equal(fixture.state.finish, 'classic');
+});
+
+for (const [savedFinish, expected] of [['black', 'copper'], ['navy', 'classic'], ['unknown', 'classic'], ['silver', 'silver'], ['copper', 'copper']]) {
+  const fixture = editor();
+  const faces = { front: [{ id: 'saved-text', type: 'text', text: 'Saved design' }], back: [] };
+  await fixture.initialize({ faces, finish: savedFinish });
+  check(`real startup restores ${savedFinish} draft as ${expected} with artwork intact`, () => {
+    assert.equal(fixture.state.finish, expected); assert.equal(fixture.button(expected).getAttribute('aria-pressed'), 'true');
+    assert.equal(JSON.stringify(fixture.state.faces), JSON.stringify(faces));
+    assert.equal(fixture.state.selectedId, 'saved-text');
+  });
+}
 
 process.stdout.write(`Checked ${passed} finish picker interactions using actual app functions and initial HTML.\n`);

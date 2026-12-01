@@ -51,7 +51,7 @@ function near(actual, expected, label = 'coordinate') { assert.ok(Math.abs(actua
 function editor(rect = { left: 63, top: 27, width: 360, height: 540 }) {
   const canvas = mockCanvas(rect); const ctx = drawingContext(); const images = new Map();
   const effects = { draws: 0, panels: 0, saves: 0 };
-  const names = ['clone', 'pushHistory', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'selectedItem', 'fontStack', 'textMetrics', 'itemBounds', 'canvasUnitsPerPixel', 'selectionFrame', 'frameCorners', 'drawSelection', 'drawTextLine', 'drawItems', 'pointerPoint', 'imageScaleLimits', 'setImageWidth', 'hitResizeHandle', 'imageResizeGeometry', 'applyPointerGeometry', 'hitTest', 'handleCanvasPointerDown', 'handleCanvasPointerMove', 'stopPointerAction', 'setFace'];
+  const names = ['clone', 'pushHistory', 'normalizeFinish', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'selectedItem', 'fontStack', 'textMetrics', 'itemBounds', 'canvasUnitsPerPixel', 'selectionFrame', 'frameCorners', 'drawSelection', 'drawTextLine', 'drawItems', 'pointerPoint', 'imageScaleLimits', 'setImageWidth', 'hitResizeHandle', 'imageResizeGeometry', 'applyPointerGeometry', 'hitTest', 'handleCanvasPointerDown', 'handleCanvasPointerMove', 'stopPointerAction', 'setFace'];
   const preamble = source.slice(source.indexOf('  const W ='), source.indexOf('  const canvas ='));
   const sandbox = { canvas, ctx, images, effects, console, Math, Date };
   const stubs = `function getImage(src) { return images.get(src) || { complete: false }; } function draw() { effects.draws++; } function renderPanel() { effects.panels++; } function saveDraft() { effects.saves++; } function updateHistoryButtons() {} function renderAll() {} `;
