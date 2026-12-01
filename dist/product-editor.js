@@ -47,6 +47,23 @@
     const w = crop.w * scale, h = crop.h * scale;
     return { x:(900 - w) / 2, y:(1350 - h) / 2, w, h };
   }
+  function photoBounds(face) {
+    const area = product?.editor?.engravingArea?.[face] || product?.editor?.engravingArea;
+    const photo = photos[face];
+    if (!area || photo?.status !== 'ready'
+      || !['x', 'y', 'width', 'height'].every((key) => Number.isFinite(area[key]))
+      || area.x < 0 || area.y < 0 || area.width <= 0 || area.height <= 0
+      || area.x + area.width > 1 || area.y + area.height > 1) return null;
+    const { image, crop, fit } = photo;
+    const scale = fit.w / crop.w;
+    const x = fit.x + (area.x * image.naturalWidth - crop.x) * scale;
+    const y = fit.y + (area.y * image.naturalHeight - crop.y) * scale;
+    const w = area.width * image.naturalWidth * scale;
+    const h = area.height * image.naturalHeight * scale;
+    if (x < fit.x || y < fit.y || x + w > fit.x + fit.w || y + h > fit.y + fit.h) return null;
+    const radius = Number.isFinite(area.radius) ? Math.max(0, area.radius) * Math.min(image.naturalWidth, image.naturalHeight) * scale : 0;
+    return { x, y, w, h, radius:Math.min(radius, w / 2, h / 2) };
+  }
   function bounds(face) {
     if (!isProduct) return { ...defaultBounds };
     const configured = product?.editor?.bounds?.[face] || product?.editor?.bounds;
@@ -55,6 +72,8 @@
       && configured.x + configured.width <= 900 && configured.y + configured.height <= 1350) {
       return { x:configured.x, y:configured.y, w:configured.width, h:configured.height };
     }
+    const calibrated = photoBounds(face);
+    if (calibrated) return calibrated;
     const fit = photos[face]?.fit;
     return fit ? { x:fit.x + fit.w * .09, y:fit.y + fit.h * .055, w:fit.w * .82, h:fit.h * .89 } : { ...defaultBounds };
   }
@@ -138,7 +157,11 @@
     if (guides) {
       const safe = bounds(face);
       context.save(); context.setLineDash([9, 7]); context.lineWidth = 2;
-      context.strokeStyle = 'rgba(90,100,110,.7)'; context.strokeRect(safe.x, safe.y, safe.w, safe.h); context.restore();
+      context.strokeStyle = 'rgba(90,100,110,.7)';
+      if (safe.radius > 0 && typeof context.roundRect === 'function') {
+        context.beginPath(); context.roundRect(safe.x, safe.y, safe.w, safe.h, safe.radius); context.stroke();
+      } else context.strokeRect(safe.x, safe.y, safe.w, safe.h);
+      context.restore();
     }
   }
   async function ensureReady() {

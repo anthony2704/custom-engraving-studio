@@ -63,3 +63,10 @@ Mỗi mẫu có trang /san-pham/<id>/ và bản nháp thiết kế riêng.
 editor.imageFit:'contain' giữ nguyên tỉ lệ ảnh. Khi cần giới hạn vùng
 khắc, có thể thêm editor.bounds:{x,y,width,height} theo canvas 900x1350,
 hoặc editor.bounds:{front:{x,y,width,height},back:{x,y,width,height}}.
+
+Để viền bám đúng mặt sản phẩm sau khi bỏ lề trắng, dùng
+editor.engravingArea:{front:{x,y,width,height,radius},back:{...}}.
+x, y, width, height là tỉ lệ 0–1 trên ẢNH GỐC; radius là tỉ lệ theo
+cạnh ngắn hơn của ảnh gốc. Z91328C đã được căn riêng cho hai ảnh hiện có.
+Nếu thay ảnh có bố cục khác, cần căn lại các tỉ lệ này trong products.js.
+Viền chỉ hiện khi chỉnh sửa, không xuất hiện trong ảnh PNG gửi hoặc tải về.

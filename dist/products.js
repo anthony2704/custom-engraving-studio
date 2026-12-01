@@ -81,7 +81,23 @@ window.ZORRO_PRODUCTS = [
       "back": "/products/z91328c/back.png"
     },
     "editor": {
-      "imageFit": "contain"
+      "imageFit": "contain",
+      "engravingArea": {
+        "front": {
+          "x": 0.3296296296296296,
+          "y": 0.2437037037037037,
+          "width": 0.3574074074074074,
+          "height": 0.5059259259259259,
+          "radius": 0.014814814814814815
+        },
+        "back": {
+          "x": 0.3194444444444444,
+          "y": 0.2414814814814815,
+          "width": 0.36018518518518516,
+          "height": 0.5051851851851852,
+          "radius": 0.014814814814814815
+        }
+      }
     }
   },
   {

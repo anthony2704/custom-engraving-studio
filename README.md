@@ -12,6 +12,8 @@ The static sync copies the contents of `public/` to the site root and discovers 
 
 Each Zorro editor saves an independent browser draft under `product:<id>`; Classic retains its historical `current` draft. The photo renderer trims white/transparent margins for display, keeps the original photo proportions, and shares the same render with preview, downloads and submissions. Both photos must load successfully before these actions are available. Use local uploaded files for reliable exports; external image hosts must permit cross-origin Canvas access. Draft text/artwork can be prepared while product photos are pending. The Classic material selector is hidden for fixed-photo Zorro models.
 
+Photographed products can define `editor.engravingArea:{front:{x,y,width,height,radius},back:{...}}`. Coordinates and dimensions are fractions of the original, uncropped photo; radius is a fraction of its smaller dimension. This keeps calibrated guides aligned with the product after margin trimming and scaling. Z91328C is calibrated separately on both photos, with an even inset inside the silver panel and rounded corners. An explicit legacy `editor.bounds` still takes precedence. Guides appear only while editing and are omitted from PNG previews, downloads and submitted images.
+
 Run `node scripts/sync-static.mjs` to prepare `dist/`, including the collection, Classic designer, all 21 Zorro editor pages with model-specific titles/descriptions, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
 
 ## Receiving customer designs

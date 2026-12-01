@@ -9,6 +9,10 @@
 // Optional editor.bounds={x,y,width,height} sets its safe engraving rectangle in
 // the editor's 900x1350 canvas coordinates. Different sides may use
 // editor.bounds={front:{x,y,width,height},back:{x,y,width,height}}.
+// Prefer editor.engravingArea for photographed models: x/y/width/height are
+// fractions of the ORIGINAL photo, before white margins are trimmed. Radius
+// is a fraction of the photo's smaller dimension. Each face can be calibrated
+// independently. The guide and artwork then share the same fitted region.
 // Leave bounds unset until actual photos are fitted. Local front/back files in
 // public/products/<id>/ are discovered automatically when the URL field is empty.
 window.ZORRO_PRODUCTS = [
@@ -18,7 +22,10 @@ window.ZORRO_PRODUCTS = [
   { id:'z8267b', name:'Zorro Z8267B', code:'Z8267B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z6007a', name:'Zorro Z6007A', code:'Z6007A', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z6007b', name:'Zorro Z6007B', code:'Z6007B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
-  { id:'z91328c', name:'Zorro Z91328C', code:'Z91328C', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
+  { id:'z91328c', name:'Zorro Z91328C', code:'Z91328C', images:{ front:'', back:'' }, editor:{ imageFit:'contain', engravingArea:{
+    front:{ x:356 / 1080, y:329 / 1350, width:386 / 1080, height:683 / 1350, radius:16 / 1080 },
+    back:{ x:345 / 1080, y:326 / 1350, width:389 / 1080, height:682 / 1350, radius:16 / 1080 }
+  } } },
   { id:'z91770b', name:'Zorro Z91770B', code:'Z91770B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z91006b', name:'Zorro Z91006B', code:'Z91006B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z8391', name:'Zorro Z8391', code:'Z8391', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },

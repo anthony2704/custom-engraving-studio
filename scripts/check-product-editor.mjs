@@ -164,7 +164,7 @@ await check('available front/back photos export their own sources without guides
   for (const [index, canvas] of exports.entries()) {
     const photo = canvas.calls.find((call) => call.op === 'drawImage');
     assert.equal(photo.src, `https://local.test/fixtures/${index ? 'back' : 'front'}.png`);
-    assert.equal(canvas.calls.some((call) => call.op === 'strokeRect'), false);
+    assert.equal(canvas.calls.some((call) => call.op === 'strokeRect' || (call.op === 'setLineDash' && call.args[0]?.some((value) => value > 0))), false);
     assert.ok(Math.abs(photo.args[2] / photo.args[3] - photo.args[6] / photo.args[7]) < 1e-8, 'Photo stretched during fitting');
   }
   assert.ok(test.context.__draws.every((entry) => entry.selected === null));
@@ -177,6 +177,71 @@ await check('per-face engraving bounds are honored without leaking a back export
   assert.deepEqual(clone(test.product.bounds('front')), { x: 100, y: 150, w: 400, h: 600 });
   assert.deepEqual(clone(test.product.bounds('back')), { x: 120, y: 200, w: 420, h: 650 });
   await test.app.exportFace('back'); assert.deepEqual(clone(test.app.SAFE), clone(test.product.bounds('front')));
+});
+
+await check('normalized original-photo engraving areas map through cropping and fitting across photo sizes', async () => {
+  const area = { x: .25, y: .2, width: .45, height: .5, radius: .02 };
+  for (const [width, height] of [[180, 300], [360, 600], [500, 300], [1600, 2700]]) {
+    const options = photoFixture(); const model = options.products.find((product) => product.id === 'z91328c');
+    model.editor = { imageFit: 'contain', engravingArea: area };
+    for (const image of Object.values(options.images)) Object.assign(image, { width, height });
+    const test = fixture('/san-pham/z91328c/', options); test.initialize(); await test.product.ensureReady();
+    const canvas = test.document.createElement('canvas'); test.product.drawBase(canvas.getContext('2d'), 'front', true);
+    const photo = canvas.calls.find((call) => call.op === 'drawImage');
+    const [cropX, cropY, cropW, cropH, fitX, fitY, fitW, fitH] = photo.args;
+    const safe = test.product.bounds('front');
+    const expected = { x: fitX + (area.x * width - cropX) * fitW / cropW, y: fitY + (area.y * height - cropY) * fitH / cropH,
+      w: area.width * width * fitW / cropW, h: area.height * height * fitH / cropH, radius: area.radius * Math.min(width, height) * fitW / cropW };
+    for (const key of Object.keys(expected)) assert.ok(Math.abs(safe[key] - expected[key]) < 1e-6, `Wrong normalized ${key} for ${width}x${height}: ${safe[key]} vs ${expected[key]}`);
+    assert.ok(safe.x >= fitX && safe.y >= fitY && safe.x + safe.w <= fitX + fitW + 1e-6 && safe.y + safe.h <= fitY + fitH + 1e-6);
+    const roundedGuide = canvas.calls.find((call) => call.op === 'roundRect'); assert.ok(roundedGuide, 'Expected a rounded engraving guide');
+    assert.deepEqual(Array.from(roundedGuide.args), [safe.x, safe.y, safe.w, safe.h, safe.radius]);
+  }
+});
+
+await check('front and back engraving areas retain their separate corner radii and positions', async () => {
+  const options = photoFixture(); const model = options.products.find((product) => product.id === 'z91328c');
+  model.editor = { imageFit: 'contain', engravingArea: {
+    front: { x: .25, y: .2, width: .45, height: .5, radius: .02 },
+    back: { x: .22, y: .15, width: .5, height: .65, radius: .035 },
+  } };
+  const test = fixture('/san-pham/z91328c/', options); test.initialize(); await test.product.ensureReady();
+  const front = test.product.bounds('front'); const back = test.product.bounds('back');
+  assert.notEqual(front.x, back.x); assert.notEqual(front.y, back.y); assert.notEqual(front.radius, back.radius);
+  for (const [face, area] of [['front', front], ['back', back]]) {
+    const canvas = test.document.createElement('canvas'); test.product.drawBase(canvas.getContext('2d'), face, true);
+    const guide = canvas.calls.find((call) => call.op === 'roundRect'); assert.ok(guide); assert.equal(guide.args[4], area.radius);
+  }
+  await test.app.exportFace('back'); assert.deepEqual(clone(test.app.SAFE), clone(test.product.bounds('front')));
+});
+
+await check('legacy absolute engraving bounds take precedence over normalized photo areas', async () => {
+  const options = photoFixture(); const model = options.products.find((product) => product.id === 'z91328c');
+  model.editor = { bounds: { front: { x: 100, y: 150, width: 400, height: 600 }, back: { x: 120, y: 200, width: 420, height: 650 } }, engravingArea: { x: .25, y: .2, width: .45, height: .5, radius: .02 } };
+  const test = fixture('/san-pham/z91328c/', options); test.initialize(); await test.product.ensureReady();
+  assert.deepEqual(clone(test.product.bounds('front')), { x: 100, y: 150, w: 400, h: 600 });
+  assert.deepEqual(clone(test.product.bounds('back')), { x: 120, y: 200, w: 420, h: 650 });
+});
+
+await check('invalid normalized photo areas cannot draw guides outside the actual fitted photo', async () => {
+  for (const area of [{ x: -.1, y: .2, width: .4, height: .5 }, { x: .8, y: .2, width: .4, height: .5 }, { x: .25, y: .2, width: 0, height: .5 }, { x: .25, y: .2, width: .45, height: 2 }]) {
+    const options = photoFixture(); options.products.find((product) => product.id === 'z91328c').editor = { engravingArea: area };
+    const test = fixture('/san-pham/z91328c/', options); test.initialize(); await test.product.ensureReady();
+    const canvas = test.document.createElement('canvas'); test.product.drawBase(canvas.getContext('2d'), 'front', true);
+    const [,,,,x,y,w,h] = canvas.calls.find((call) => call.op === 'drawImage').args; const safe = test.product.bounds('front');
+    assert.ok([safe.x, safe.y, safe.w, safe.h].every(Number.isFinite));
+    assert.ok(safe.x >= x && safe.y >= y && safe.x + safe.w <= x + w + 1e-6 && safe.y + safe.h <= y + h + 1e-6);
+  }
+});
+
+await check('rounded normalized engraving guides remain absent from both actual PNG export paths', async () => {
+  const options = photoFixture(); options.products.find((product) => product.id === 'z91328c').editor = { engravingArea: { x: .25, y: .2, width: .45, height: .5, radius: .025 } };
+  const test = fixture('/san-pham/z91328c/', options); test.initialize(); await test.product.ensureReady();
+  await test.app.exportFace('front'); test.app.renderFaceDataUrl('back');
+  for (const canvas of test.canvases.filter((canvas) => canvas.width === 900 && canvas.height === 1350)) {
+    assert.equal(canvas.calls.some((call) => ['roundRect', 'strokeRect', 'stroke'].includes(call.op)), false);
+    assert.equal(canvas.calls.some((call) => call.op === 'setLineDash' && call.args[0]?.some((value) => value > 0)), false);
+  }
 });
 
 await check('submission payload contains the chosen model ID, display name, SKU and two designs', () => {
