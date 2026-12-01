@@ -72,9 +72,47 @@ await check('Chrome same-origin POST headers accepted; only server secret forwar
     assert.equal(forwarded.requestId, requestId);
     return Response.json(goodResult());
   }, async () => {
-    const response = await proxy.onRequestPost(context({ ...payload, requestId, secret: 'client-secret', product: 'bad' }, { 'Sec-Fetch-Site': 'same-origin' }));
+    const response = await proxy.onRequestPost(context({ ...payload, requestId, secret: 'client-secret' }, { 'Sec-Fetch-Site': 'same-origin' }));
     assert.equal(response.status, 200);
     assert.equal((await response.json()).success, true);
+  });
+});
+
+await check('every catalog model is allowlisted and preserved for legacy v1/v2 Google deployments', async () => {
+  const catalog = { window: {} };
+  vm.runInNewContext(await readFile(new URL('products.js', root), 'utf8'), catalog);
+  for (const product of catalog.window.ZORRO_PRODUCTS) {
+    await withProxyFetch(async (_url, options) => {
+      const forwarded = JSON.parse(options.body);
+      assert.equal(forwarded.product, 'Classic', 'legacy Google deployments must keep accepting the wire product');
+      assert.equal(forwarded.actualProduct, product.name);
+      assert.equal(forwarded.productId, product.id);
+      assert.equal(forwarded.productCode, product.code);
+      const prefix = `[Sản phẩm: ${product.name}${product.code ? ` | Mã: ${product.code}` : ''}]\n\n`;
+      assert.equal(forwarded.customerNote, prefix + 'Khắc hai mặt');
+      assert.equal(forwarded.note, prefix + 'Khắc hai mặt\n\nSố điện thoại: 0912345678');
+      assert.equal(forwarded.originalCustomerNote, 'Khắc hai mặt');
+      return Response.json(goodResult());
+    }, async () => {
+      const response = await proxy.onRequestPost(context({ ...payload, requestId, product: product.name, productId: product.id, productCode: product.code, note: 'Khắc hai mặt', phone: '0912345678' }));
+      assert.equal(response.status, 200, `Rejected catalog model ${product.id}`);
+    });
+  }
+});
+
+await check('legacy notes retain the model prefix and phone at 3000 characters without losing the original text for upgraded Google', async () => {
+  const originalNote = 'a'.repeat(3000);
+  await withProxyFetch(async (_url, options) => {
+    const forwarded = JSON.parse(options.body);
+    assert.equal(forwarded.originalCustomerNote, originalNote);
+    assert.equal(forwarded.customerNote.length, 3000);
+    assert.equal(forwarded.note.length, 3000);
+    assert.ok(forwarded.customerNote.startsWith('[Sản phẩm: Zorro Z91328C | Mã: Z91328C]\n\n'));
+    assert.ok(forwarded.note.startsWith('[Sản phẩm: Zorro Z91328C | Mã: Z91328C]\n\n'));
+    assert.ok(forwarded.note.endsWith('\n\nSố điện thoại: 0912345678'));
+    return Response.json(goodResult());
+  }, async () => {
+    assert.equal((await proxy.onRequestPost(context({ ...payload, requestId, product: 'Zorro Z91328C', note: originalNote, phone: '0912345678' }))).status, 200);
   });
 });
 
@@ -116,6 +154,10 @@ for (const [label, fields] of [
   ['phone with too many digits', { email: 'customer@example.com', phone: '1234567890123456' }],
   ['phone with newline', { email: 'customer@example.com', phone: '0912\n345678' }],
   ['note over 3000 characters', { note: 'a'.repeat(3001) }],
+  ['unknown model', { product: 'Zorro Custom Unknown' }],
+  ['model name with injected newline', { product: 'Zorro Z91328C\nOther' }],
+  ['mismatched model id', { product: 'Zorro Z91328C', productId: 'z91820' }],
+  ['mismatched model code', { product: 'Zorro Z91328C', productCode: 'Z91820' }],
 ]) {
   await check(`invalid ${label} rejected before reaching Google`, async () => {
     await withProxyFetch(() => { throw new Error('Unexpected upstream call'); }, async () => {

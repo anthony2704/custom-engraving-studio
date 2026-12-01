@@ -20,6 +20,13 @@ jobs:
       - name: Prepare static pages
         run: node scripts/sync-static.mjs
 
+      - name: Check product editors and design intake
+        run: |
+          node scripts/check-product-catalog.mjs
+          node scripts/check-product-editor.mjs
+          node scripts/check-intake.mjs
+          node scripts/check-google-apps-script.mjs
+
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
         with:

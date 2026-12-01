@@ -1,14 +1,18 @@
 # Khắc riêng
 
-Buildless static product customizer for the Classic brushed-gold lighter, with separate front and back faces.
+Buildless static product designers for Classic and the 21 Zorro models, with separate front/back faces and product-specific photos.
 
 ## Zorro collection
 
-`/san-pham/` lists the 21 names/codes supplied by the shop. Each card presents the front and back side by side, with accent-insensitive name/code search and a larger two-face preview when photos exist. `/san-pham/classic/` serves the existing Classic designer; `/` remains an editor alias. Editor brand/breadcrumb links return to the collection.
+`/san-pham/` lists the 21 names/codes supplied by the shop. Each card presents the front and back side by side, with accent-insensitive name/code search and a larger two-face preview when photos exist. Its **Khắc riêng** link opens that model's own designer at `/san-pham/<id>/`. `/san-pham/classic/` serves the Classic designer; `/` remains its alias. Editor brand/breadcrumb links return to the collection.
 
-Edit `products.js` to add each product's exact `images.front` and `images.back` URLs. Product photos have not yet been supplied; empty or failed image URLs show explicit photo placeholders. The collection never substitutes Classic renders or another SKU's photos. Descriptive product names have no invented SKU codes. For local files, place photos in `assets/products/<product-id>/` and use root paths such as `/assets/products/z91820/front.webp` and `/assets/products/z91820/back.webp`.
+Import product photos directly into the prepared `public/products/<id>/` folders: put `front.png` and `back.png` in the model's own folder. JPG, JPEG and WEBP extensions also work. For example, Z91328C uses `public/products/z91328c/front.png` and `public/products/z91328c/back.png`. On GitHub, open that folder and choose **Add file > Upload files**, upload both photos and commit; the existing GitHub Actions workflow publishes them. The complete folder list and Vietnamese instructions are in `public/products/README.txt`.
 
-Run `node scripts/sync-static.mjs` to prepare `dist/`, including both routes, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
+The static sync copies the contents of `public/` to the site root and discovers local photos where the corresponding `products.js` image field is empty. The example above is served as `/products/z91328c/front.png`. If you prefer external images, set each model's exact `images.front` and `images.back` HTTPS URLs in `products.js`; explicit URLs take precedence over imported files. Empty or failed images show photo placeholders, never Classic renders or another model's photos. Descriptive product names have no invented SKU codes. Keep IDs stable because they define editor routes and saved drafts. Each model's optional `editor` config supports `imageFit:'contain'` and `bounds:{x,y,width,height}` in the editor's 900×1350 canvas coordinates; use `bounds:{front:{...},back:{...}}` for different engraving rectangles on the two faces. Omit bounds until the actual photos are fitted.
+
+Each Zorro editor saves an independent browser draft under `product:<id>`; Classic retains its historical `current` draft. The photo renderer trims white/transparent margins for display, keeps the original photo proportions, and shares the same render with preview, downloads and submissions. Both photos must load successfully before these actions are available. Use local uploaded files for reliable exports; external image hosts must permit cross-origin Canvas access. Draft text/artwork can be prepared while product photos are pending. The Classic material selector is hidden for fixed-photo Zorro models.
+
+Run `node scripts/sync-static.mjs` to prepare `dist/`, including the collection, Classic designer, all 21 Zorro editor pages with model-specific titles/descriptions, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
 
 ## Receiving customer designs
 

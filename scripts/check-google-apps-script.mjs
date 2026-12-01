@@ -153,7 +153,7 @@ assert.equal(result.success, true);
 assert.equal(result.stored, true);
 assert.equal(result.emailSent, false);
 assert.equal(record(base.requestId).stored, true, 'mail failure must preserve the accepted design');
-assert.equal(record(base.requestId).version, 2);
+assert.equal(record(base.requestId).version, 3);
 assert.equal(record(base.requestId).email, 'customer@example.com');
 assert.equal(record(base.requestId).phone, '+84 912 345 678');
 assert.equal(record(base.requestId).note, 'Two faces', 'v2 must not duplicate the legacy phone suffix in the customer note');
@@ -239,7 +239,7 @@ function seedRequest(parent, payload, version = 2, emailStatus = 'pending') {
   const design = context.validateDesign_(payload);
   const saved = parent.createFolder(payload.requestId);
   saved.createFile('request.json', JSON.stringify({
-    version, requestId: design.requestId, fingerprint: version === 1 ? design.legacyFingerprint : design.fingerprint,
+    version, requestId: design.requestId, fingerprint: version === 1 ? design.legacyFingerprint : version === 2 ? design.v2Fingerprint : design.fingerprint,
     name: design.name, contact: design.contact, email: version === 2 ? design.email : undefined,
     phone: version === 2 ? design.phone : undefined, note: version === 1 ? payload.note : design.note, product: 'Classic', stored: true,
     emailStatus, emailAttempts: 0,
@@ -301,4 +301,75 @@ assert.ok(iterations > 1, 'fixture must exercise saved continuation state');
 assert.equal(messages.filter(message => message.subject.includes(nestedQueued.requestId)).length, 1);
 assert.equal(messages.filter(message => message.subject.includes(rootQueued.requestId)).length, 1);
 
-console.log('Apps Script checks passed: email-grouped folders, case normalization, separate phone metadata/mail, legacy root replay, nested/root retry continuation, partial-storage recovery, authorization and quota fallback. No cloud requests or real mail.');
+// Every model uses the exact same identity as the editor catalog, including
+// models without a manufacturer code. No customer can inject an arbitrary name.
+const catalog = { window: {} };
+vm.runInNewContext(fs.readFileSync(new URL('../products.js', import.meta.url), 'utf8'), catalog);
+assert.equal(context.INTAKE_PRODUCTS.length, catalog.window.ZORRO_PRODUCTS.length + 1);
+for (const product of catalog.window.ZORRO_PRODUCTS) {
+  const canonical = context.selectedProduct_({ product: product.name, productId: product.id, productCode: product.code });
+  assert.equal(canonical.name, product.name);
+  assert.equal(canonical.id, product.id);
+  assert.equal(canonical.code, product.code);
+}
+
+const modelPrefix = '[Sản phẩm: Zorro Z91328C | Mã: Z91328C]\n\n';
+const model = {
+  ...base, requestId: 'design_request_model001', product: 'Classic', actualProduct: 'Zorro Z91328C',
+  productId: 'z91328c', productCode: 'Z91328C', originalCustomerNote: 'Model-specific engraving',
+  customerNote: modelPrefix + 'Model-specific engraving',
+  note: modelPrefix + 'Model-specific engraving\n\nSố điện thoại: +84 912 345 678'
+};
+const beforeModelEmail = messages.length;
+result = post(model);
+assert.equal(result.success, true);
+assert.equal(result.emailSent, true);
+assert.equal(record(model.requestId).version, 3);
+assert.equal(record(model.requestId).product, 'Zorro Z91328C');
+assert.equal(record(model.requestId).productId, 'z91328c');
+assert.equal(record(model.requestId).productCode, 'Z91328C');
+assert.equal(record(model.requestId).note, 'Model-specific engraving');
+assert.match(messages.at(-1).subject, /Thiết kế Zorro Z91328C/);
+assert.match(messages.at(-1).body, /Mã sản phẩm: Z91328C/);
+assert.match(messages.at(-1).htmlBody, /Yêu cầu thiết kế Zorro Z91328C/);
+assert.equal(messages.at(-1).attachments[0].name, 'z91328c-mat-truoc.png');
+assert.equal(messages.at(-1).attachments[1].name, 'z91328c-mat-sau.png');
+assert.equal(post(model).duplicate, true);
+assert.equal(messages.length, beforeModelEmail + 1);
+assert.equal(post({ ...model, actualProduct: 'Zorro Z91820', productId: 'z91820', productCode: 'Z91820' }).code, 'REQUEST_CONFLICT');
+assert.equal(post({ ...model, requestId: 'design_request_modelbad', productId: 'z91820' }).code, 'INVALID_FIELD');
+assert.equal(post({ ...model, requestId: 'design_request_modelbad', productCode: 'Z91820' }).code, 'INVALID_FIELD');
+assert.equal(post({ ...model, requestId: 'design_request_modelbad', actualProduct: 'Injected model' }).code, 'INVALID_FIELD');
+assert.equal(post({ ...model, requestId: 'design_request_modelbad', product: 'Zorro Z91820' }).code, 'INVALID_FIELD');
+
+// Requests accepted by deployed Classic-only v1/v2 scripts retain their wire
+// fingerprint during upgrade and must not produce another folder/email.
+const oldModelV1 = { ...model, requestId: 'design_request_modelv1' };
+const oldModelV2 = { ...model, requestId: 'design_request_modelv2' };
+const beforeModelUpgrade = messages.length;
+seedRequest(intakeRoot, { ...oldModelV1, actualProduct: undefined, productId: undefined, productCode: undefined, originalCustomerNote: undefined }, 1, 'sent');
+seedRequest(intakeRoot, { ...oldModelV2, actualProduct: undefined, productId: undefined, productCode: undefined, originalCustomerNote: undefined }, 2, 'sent');
+const beforeModelUpgradeFolders = folders.size;
+assert.equal(post(oldModelV1).duplicate, true);
+assert.equal(post(oldModelV2).duplicate, true);
+assert.equal(folders.size, beforeModelUpgradeFolders);
+assert.equal(messages.length, beforeModelUpgrade);
+assert.match(record(oldModelV1.requestId).note, /Sản phẩm: Zorro Z91328C/);
+assert.match(record(oldModelV2.requestId).note, /Sản phẩm: Zorro Z91328C/);
+assert.equal(post({ ...base, actualProduct: model.actualProduct, productId: model.productId, productCode: model.productCode, requestId: legacy.requestId, email: legacy.email, contact: legacy.contact, phone: legacy.phone, customerNote: legacy.customerNote, note: legacy.note }).code, 'REQUEST_CONFLICT', 'an old Classic request cannot be relabeled as a model without the legacy model prefix');
+const emptyModelV2 = { ...model, requestId: 'design_request_empty_modelv2', customerNote: modelPrefix, originalCustomerNote: undefined };
+seedRequest(intakeRoot, { ...emptyModelV2, actualProduct: undefined, productId: undefined, productCode: undefined }, 2);
+assert.equal(post(emptyModelV2).success, true);
+assert.match(messages.at(-1).subject, /Thiết kế Zorro Z91328C/, 'legacy model prefix without a customer note must still label upgraded email correctly');
+
+const fullOriginal = 'n'.repeat(3000);
+const modelPhoneSuffix = '\n\nSố điện thoại: +84 912 345 678';
+const longModel = {
+  ...model, requestId: 'design_request_modellong', originalCustomerNote: fullOriginal,
+  customerNote: modelPrefix + fullOriginal.slice(0, 3000 - modelPrefix.length),
+  note: modelPrefix + fullOriginal.slice(0, 3000 - modelPrefix.length - modelPhoneSuffix.length) + modelPhoneSuffix
+};
+assert.equal(post(longModel).success, true);
+assert.equal(record(longModel.requestId).note, fullOriginal);
+
+console.log('Apps Script checks passed: canonical model metadata/mail, Classic-only deployment replay, email-grouped folders, phone metadata, nested retry, storage recovery, authorization and quota fallback. No cloud requests or real mail.');

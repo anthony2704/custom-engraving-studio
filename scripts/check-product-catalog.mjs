@@ -1,9 +1,11 @@
 // Catalog contract and interaction checks; images/network are never requested.
 import assert from 'node:assert/strict';
-import { readFile, stat } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { tmpdir } from 'node:os';
+import { execFileSync } from 'node:child_process';
 
 const root = new URL('../', import.meta.url);
 const expectedNames = ['Zorro Z91820', 'Zorro Z91771B', 'Zorro Z6007A', 'Zorro Z91328C', 'Zorro Z91006B', 'Zorro Z91329B', 'ZR Đồng Cối', 'Zorro Z9978B', 'Zorro Z8265B', 'Bạc Trơn Zorro', 'ZC5-Slim', 'Zorro Z-LS011B', 'Zorro Z8267B', 'Zorro Z6007B', 'Zorro Z91770B', 'Zorro Z8391', 'ZR Armor Dày 2.2mm', 'Zorro Z9610A-0', 'Zorro Z8268B', 'Vàng Trơn Zorro', 'Đồng Đỏ Copper'];
@@ -44,6 +46,12 @@ function catalog() {
   const window = { location: { origin: 'https://khac-rieng-classic.pages.dev', href: 'https://khac-rieng-classic.pages.dev/san-pham/' } };
   const context = vm.createContext({ window, document, URL, console });
   vm.runInContext(productsSource, context);
+  // Missing-photo behavior uses a fixture, so adding real shop photos cannot
+  // invalidate the catalog contract checks or trigger any image requests.
+  for (const product of window.ZORRO_PRODUCTS) {
+    assert.equal(typeof product.images.front, 'string'); assert.equal(typeof product.images.back, 'string');
+    product.images = { front: '', back: '' };
+  }
   const instrumented = catalogSource.replace(/\}\)\(\);?\s*$/, 'window.__catalog = { normalizeSearch, safeImageUrl, productFaceMarkup, productCardMarkup, renderProducts, openProductPreview, closeProductPreview, bindImageFallbacks };\n})();');
   assert.notEqual(instrumented, catalogSource, 'Cannot instrument actual catalog IIFE');
   vm.runInContext(instrumented, context);
@@ -76,6 +84,19 @@ await check('initial catalog renders all models with front and back views and ho
     assert.equal(grid.querySelectorAll('[data-view-product]').filter((button) => button.disabled).length, 21);
     assert.equal(grid.querySelectorAll('.product-photo-placeholder').length, 42);
     assert.equal(fixture.control('photoStatus').hidden, false);
+  }
+});
+
+await check('every catalog model has a distinct editor link even before its photographs arrive', () => {
+  const fixture = catalog(); const links = fixture.control('productGrid').querySelectorAll('.product-card-customize');
+  assert.equal(links.length, 21);
+  for (const product of fixture.products) {
+    const href = `/san-pham/${product.id}/`;
+    const link = links.find((element) => element.getAttribute('href') === href);
+    assert.ok(link, `Missing editor route for ${product.name}`);
+    assert.equal(link.disabled, false);
+    assert.ok(link.getAttribute('aria-label').includes(product.name));
+    assert.equal(product.editor.imageFit, 'contain');
   }
 });
 
@@ -154,7 +175,8 @@ await check('unknown or photoless preview requests leave the dialog closed', () 
 
 await check('deployed catalog and nested Classic editor routes resolve all local static assets and links', async () => {
   const dist = fileURLToPath(new URL('dist/', root));
-  for (const route of ['index.html', 'san-pham/index.html', 'san-pham/classic/index.html']) {
+  const fixture = catalog();
+  for (const route of ['index.html', 'san-pham/index.html', 'san-pham/classic/index.html', ...Array.from(fixture.products, (product) => `san-pham/${product.id}/index.html`)]) {
     const page = await readFile(path.join(dist, route), 'utf8');
     const base = new URL(route.replace(/index\.html$/, ''), 'https://local.test/');
     for (const match of page.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
@@ -170,6 +192,50 @@ await check('deployed catalog and nested Classic editor routes resolve all local
   for (const filename of ['styles.css', 'config.js', 'submission.js', 'app.js']) assert.ok(nested.includes(`="/${filename}"`), `Classic nested editor needs root-absolute ${filename}`);
   assert.ok(nested.includes('id="productCanvas"')); assert.ok(nested.includes('id="textInput"') || nested.includes('id="editorBody"'));
   assert.ok(nested.includes('href="/san-pham/"'));
+});
+
+await check('generated product routes include their own titles and the shared product data before app code', async () => {
+  const fixture = catalog();
+  for (const product of fixture.products) {
+    const route = new URL(`dist/san-pham/${product.id}/index.html`, root);
+    const page = await readFile(route, 'utf8');
+    const title = page.match(/<title>([^<]+)<\/title>/)?.[1];
+    assert.ok(title?.includes(product.name), `Wrong page title for ${product.id}`);
+    assert.ok(page.includes('id="productCanvas"'), `Missing customizer for ${product.id}`);
+    assert.ok(page.indexOf('src="/products.js"') >= 0 && page.indexOf('src="/products.js"') < page.indexOf('src="/app.js"'), `Product data must precede customizer for ${product.id}`);
+  }
+});
+
+await check('public photo import discovers only each model own face files and preserves explicit URLs', async () => {
+  const temporaryParent = path.resolve(tmpdir());
+  const temporaryRoot = await mkdtemp(path.join(temporaryParent, 'custom-engraving-catalog-test-'));
+  try {
+    for (const directory of ['scripts', 'san-pham', 'integrations/google-apps-script', 'public/products/fixture-one', 'public/products/fixture-two']) await mkdir(path.join(temporaryRoot, directory), { recursive: true });
+    for (const filename of ['index.html', 'app.js', 'styles.css', 'config.js', 'submission.js', 'product-editor.js', 'submit-complete.html', 'ket-noi-google.html', 'catalog.css', 'catalog.js', 'san-pham/index.html', 'integrations/google-apps-script/Code.gs', 'scripts/sync-static.mjs']) await copyFile(new URL(filename, root), path.join(temporaryRoot, filename));
+    const fixtures = [
+      { id: 'fixture-one', name: 'Fixture One', code: 'ONE', images: { front: '', back: '' } },
+      { id: 'fixture-two', name: 'Fixture Two', code: 'TWO', images: { front: 'https://shop.example.test/approved.webp', back: '' } },
+    ];
+    await writeFile(path.join(temporaryRoot, 'products.js'), `window.ZORRO_PRODUCTS=${JSON.stringify(fixtures)};`);
+    const importedFront = Buffer.from('test-only-front-file'); const importedBack = Buffer.from('test-only-back-file');
+    await writeFile(path.join(temporaryRoot, 'public/products/fixture-one/FRONT.PNG'), importedFront);
+    await writeFile(path.join(temporaryRoot, 'public/products/fixture-one/front-logo.png'), 'ignored not a face filename');
+    await writeFile(path.join(temporaryRoot, 'public/products/fixture-two/front.jpg'), 'must not replace explicit URL');
+    await writeFile(path.join(temporaryRoot, 'public/products/fixture-two/back.JPEG'), importedBack);
+    execFileSync(process.execPath, [path.join(temporaryRoot, 'scripts/sync-static.mjs')], { cwd: temporaryRoot, stdio: 'pipe' });
+    const scope = { window: {} }; vm.runInNewContext(await readFile(path.join(temporaryRoot, 'dist/products.js'), 'utf8'), scope);
+    const [first, second] = scope.window.ZORRO_PRODUCTS;
+    assert.equal(first.images.front, '/products/fixture-one/FRONT.PNG'); assert.equal(first.images.back, '');
+    assert.equal(second.images.front, fixtures[1].images.front); assert.equal(second.images.back, '/products/fixture-two/back.JPEG');
+    assert.deepEqual(await readFile(path.join(temporaryRoot, 'dist/products/fixture-one/FRONT.PNG')), importedFront);
+    assert.deepEqual(await readFile(path.join(temporaryRoot, 'dist/products/fixture-two/back.JPEG')), importedBack);
+    await assert.rejects(stat(path.join(temporaryRoot, 'dist/public')));
+    for (const product of fixtures) assert.ok((await stat(path.join(temporaryRoot, `dist/san-pham/${product.id}/index.html`))).isFile());
+  } finally {
+    const resolved = path.resolve(temporaryRoot);
+    assert.equal(path.dirname(resolved), temporaryParent); assert.ok(path.basename(resolved).startsWith('custom-engraving-catalog-test-'));
+    await rm(resolved, { recursive: true, force: true });
+  }
 });
 
 process.stdout.write(`Checked ${passed} product catalog contracts and interactions without network requests.\n`);

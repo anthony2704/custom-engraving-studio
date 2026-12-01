@@ -13,9 +13,19 @@
     <div class="mark" aria-hidden="true">✓</div>
     <p class="eyebrow">HOÀN TẤT THIẾT KẾ</p>
     <h1>Yêu cầu của bạn đã được tiếp nhận</h1>
-    <p>Yêu cầu thiết kế Classic đã được chuyển đi. Cửa hàng sẽ xem lại và liên hệ với bạn.</p>
+    <p id="submittedProduct">Yêu cầu thiết kế đã được chuyển đi. Cửa hàng sẽ xem lại và liên hệ với bạn.</p>
     <p class="note">Nếu chưa thấy email phản hồi, hãy kiểm tra cả mục Spam.</p>
-    <a class="back" href="./">Quay lại thiết kế</a>
+    <a class="back" id="returnToDesign" href="/san-pham/classic/">Quay lại thiết kế</a>
   </main>
+  <script src="/products.js"></script>
+  <script>
+    (() => {
+      const id = new URLSearchParams(window.location.search).get('product');
+      const product = (window.ZORRO_PRODUCTS || []).find((item) => item.id === id);
+      const name = product?.name || 'Classic';
+      document.querySelector('#submittedProduct').textContent = `Yêu cầu thiết kế ${name} đã được chuyển đi. Cửa hàng sẽ xem lại và liên hệ với bạn.`;
+      document.querySelector('#returnToDesign').href = `/san-pham/${product ? encodeURIComponent(product.id) : 'classic'}/`;
+    })();
+  </script>
 </body>
 </html>

@@ -6,6 +6,31 @@ var INTAKE_RECIPIENT = 'khoa.v.nguyen.work@gmail.com';
 var INTAKE_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 var INTAKE_MAX_BODY_CHARS = 14 * 1024 * 1024;
 var INTAKE_EMAIL_LEASE_MS = 10 * 60 * 1000;
+// Canonical identities mirror products.js and the Cloudflare intake allowlist.
+var INTAKE_PRODUCTS = [
+  ['classic', 'Classic', ''],
+  ['z91820', 'Zorro Z91820', 'Z91820'],
+  ['z-ls011b', 'Zorro Z-LS011B', 'Z-LS011B'],
+  ['z91771b', 'Zorro Z91771B', 'Z91771B'],
+  ['z8267b', 'Zorro Z8267B', 'Z8267B'],
+  ['z6007a', 'Zorro Z6007A', 'Z6007A'],
+  ['z6007b', 'Zorro Z6007B', 'Z6007B'],
+  ['z91328c', 'Zorro Z91328C', 'Z91328C'],
+  ['z91770b', 'Zorro Z91770B', 'Z91770B'],
+  ['z91006b', 'Zorro Z91006B', 'Z91006B'],
+  ['z8391', 'Zorro Z8391', 'Z8391'],
+  ['z91329b', 'Zorro Z91329B', 'Z91329B'],
+  ['armor-22mm', 'ZR Armor Dày 2.2mm', ''],
+  ['dong-coi', 'ZR Đồng Cối', ''],
+  ['z9610a-0', 'Zorro Z9610A-0', 'Z9610A-0'],
+  ['z9978b', 'Zorro Z9978B', 'Z9978B'],
+  ['z8268b', 'Zorro Z8268B', 'Z8268B'],
+  ['z8265b', 'Zorro Z8265B', 'Z8265B'],
+  ['vang-tron', 'Vàng Trơn Zorro', ''],
+  ['bac-tron', 'Bạc Trơn Zorro', ''],
+  ['dong-do-copper', 'Đồng Đỏ Copper', ''],
+  ['zc5-slim', 'ZC5-Slim', 'ZC5-Slim']
+];
 
 /** Run once in the Apps Script editor, then authorize Google Drive and Mail. */
 function setup() {
@@ -36,7 +61,7 @@ function setup() {
 }
 
 function doGet() {
-  return jsonOutput_({ service: 'classic-design-intake', version: 2 });
+  return jsonOutput_({ service: 'classic-design-intake', version: 3, capabilities: ['model-identity'] });
 }
 
 function doPost(event) {
@@ -57,7 +82,7 @@ function doPost(event) {
     try { emailSent = sendStoredEmail_(stored.folderId); } catch (_) {
       // Accept a safely stored design even if a Mail/Lock service is unavailable.
     }
-    return jsonOutput_({ success: true, requestId: design.requestId, stored: true, emailSent: emailSent, duplicate: stored.duplicate, version: 2 });
+    return jsonOutput_({ success: true, requestId: design.requestId, stored: true, emailSent: emailSent, duplicate: stored.duplicate, version: 3 });
   } catch (error) {
     var safeCodes = ['INVALID_REQUEST', 'NOT_CONFIGURED', 'UNAUTHORIZED', 'INVALID_FIELD', 'INVALID_IMAGE', 'IMAGE_TOO_LARGE', 'REQUEST_CONFLICT', 'BUSY'];
     var code = safeCodes.indexOf(error.intakeCode) >= 0 ? error.intakeCode : 'STORAGE_FAILED';
@@ -67,7 +92,7 @@ function doPost(event) {
 
 function validateDesign_(payload) {
   if (typeof payload.requestId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{15,99}$/.test(payload.requestId)) fail_('INVALID_FIELD');
-  if (payload.product !== 'Classic') fail_('INVALID_FIELD');
+  var product = selectedProduct_(payload);
   var name = field_(payload.name, 1, 120, false);
   var contact = field_(payload.contact === undefined ? payload.email : payload.contact, 1, 200, false);
   var explicitEmail = payload.email === undefined || payload.email === '' ? '' : field_(payload.email, 1, 200, false);
@@ -77,15 +102,53 @@ function validateDesign_(payload) {
   if (phone && !validPhone_(phone)) fail_('INVALID_FIELD');
   if (!email && !phone && validPhone_(contact)) phone = contact;
   var legacyNote = field_(payload.note === undefined ? '' : payload.note, 0, 3000, true);
-  // The proxy's legacy note includes the phone until this script is upgraded.
-  var note = typeof payload.customerNote === 'string' ? field_(payload.customerNote, 0, 3000, true) : legacyNote;
+  // Preserve v1/v2 wire notes in their fingerprints, and recover the complete
+  // customer text separately when the compatibility prefix would truncate it.
+  var v2Note = typeof payload.customerNote === 'string' ? field_(payload.customerNote, 0, 3000, true) : legacyNote;
+  var note = typeof payload.originalCustomerNote === 'string' ? field_(payload.originalCustomerNote, 0, 3000, true) : stripProductPrefix_(v2Note, product);
   if (!payload.designs || typeof payload.designs !== 'object') fail_('INVALID_IMAGE');
   var front = png_(payload.designs.front, 'thiet-ke-mat-truoc.png');
   var back = png_(payload.designs.back, 'thiet-ke-mat-sau.png');
   if (front.size + back.size > 2 * INTAKE_MAX_IMAGE_BYTES) fail_('IMAGE_TOO_LARGE');
-  var fingerprint = sha256_(JSON.stringify([payload.requestId, name, email || contact, phone, note, 'Classic', front.sha256, back.sha256]));
+  var fingerprint = sha256_(JSON.stringify([payload.requestId, name, email || contact, phone, note, product.name, front.sha256, back.sha256]));
+  var v2Fingerprint = sha256_(JSON.stringify([payload.requestId, name, email || contact, phone, v2Note, 'Classic', front.sha256, back.sha256]));
   var legacyFingerprint = sha256_(JSON.stringify([payload.requestId, name, contact, legacyNote, 'Classic', front.sha256, back.sha256]));
-  return { requestId: payload.requestId, name: name, contact: contact, email: email, phone: phone, note: note, product: 'Classic', front: front, back: back, fingerprint: fingerprint, legacyFingerprint: legacyFingerprint };
+  return { requestId: payload.requestId, name: name, contact: contact, email: email, phone: phone, note: note, product: product.name, productId: product.id, productCode: product.code, front: front, back: back, fingerprint: fingerprint, v2Fingerprint: v2Fingerprint, legacyFingerprint: legacyFingerprint, legacyModelNote: hasProductPrefix_(legacyNote, product), v2ModelNote: hasProductPrefix_(v2Note, product) };
+}
+
+function selectedProduct_(payload) {
+  var name = payload.actualProduct === undefined ? payload.product : payload.actualProduct;
+  var product = INTAKE_PRODUCTS.filter(function (entry) { return entry[1] === name; })[0];
+  if (!product || (payload.product !== 'Classic' && payload.product !== name)
+    || (payload.productId !== undefined && payload.productId !== product[0])
+    || (payload.productCode !== undefined && payload.productCode !== product[2])) fail_('INVALID_FIELD');
+  return { id: product[0], name: product[1], code: product[2] };
+}
+
+function productPrefix_(product) {
+  return product.name === 'Classic' ? '' : '[Sản phẩm: ' + product.name + (product.code ? ' | Mã: ' + product.code : '') + ']\n\n';
+}
+
+function stripProductPrefix_(note, product) {
+  var prefix = productPrefix_(product);
+  return prefix && note === prefix.trim() ? '' : prefix && note.indexOf(prefix) === 0 ? note.slice(prefix.length) : note;
+}
+
+function hasProductPrefix_(note, product) {
+  var prefix = productPrefix_(product);
+  return !prefix || note === prefix.trim() || note.indexOf(prefix) === 0;
+}
+
+function recordProduct_(record) {
+  var product = INTAKE_PRODUCTS.filter(function (entry) { return entry[1] === record.product; })[0];
+  if (record.version < 3 && record.product === 'Classic' && typeof record.note === 'string') {
+    // A legacy deployment stores the canonical model in this generated prefix.
+    var bridged = INTAKE_PRODUCTS.filter(function (entry) {
+      return entry[1] !== 'Classic' && hasProductPrefix_(record.note, { name: entry[1], code: entry[2] });
+    })[0];
+    if (bridged) product = bridged;
+  }
+  return product ? { id: product[0], name: product[1], code: product[2] } : { id: 'classic', name: 'Classic', code: '' };
 }
 
 function validEmail_(value) {
@@ -155,13 +218,16 @@ function persistDesign_(parentId, design) {
     }
     var recordFile = firstFile_(folder, 'request.json');
     var record = recordFile ? JSON.parse(recordFile.getBlob().getDataAsString('UTF-8')) : null;
-    var expectedFingerprint = record && record.version === 1 ? design.legacyFingerprint : design.fingerprint;
+    if (record && ((record.version === 1 && !design.legacyModelNote) || (record.version === 2 && !design.v2ModelNote))) fail_('REQUEST_CONFLICT');
+    var expectedFingerprint = record && record.version === 1 ? design.legacyFingerprint
+      : record && record.version === 2 ? design.v2Fingerprint : design.fingerprint;
     if (record && record.fingerprint !== expectedFingerprint) fail_('REQUEST_CONFLICT');
     if (record && record.stored === true) return { folderId: folder.getId(), duplicate: true };
     if (!record) {
       record = {
-        version: 2, requestId: design.requestId, fingerprint: design.fingerprint,
-        name: design.name, contact: design.contact, email: design.email, phone: design.phone, note: design.note, product: 'Classic',
+        version: 3, requestId: design.requestId, fingerprint: design.fingerprint,
+        name: design.name, contact: design.contact, email: design.email, phone: design.phone, note: design.note,
+        product: design.product, productId: design.productId, productCode: design.productCode,
         receivedAt: new Date().toISOString(), stored: false, emailStatus: 'pending', emailAttempts: 0,
         images: { front: { name: design.front.filename, sha256: design.front.sha256 }, back: { name: design.back.filename, sha256: design.back.sha256 } }
       };
@@ -241,21 +307,22 @@ function sendStoredEmail_(folderId) {
     var frontFile = firstFile_(folder, record.images.front.name);
     var backFile = firstFile_(folder, record.images.back.name);
     if (!frontFile || !backFile) throw new Error('INCOMPLETE_DESIGN');
-    var frontBlob = frontFile.getBlob().setName(record.images.front.name);
-    var backBlob = backFile.getBlob().setName(record.images.back.name);
+    var product = recordProduct_(record);
+    var frontBlob = frontFile.getBlob().setName(product.id + '-mat-truoc.png');
+    var backBlob = backFile.getBlob().setName(product.id + '-mat-sau.png');
     var privateUrl = folder.getUrl();
     var email = record.email || (validEmail_(record.contact) ? record.contact : '');
     var phone = record.phone || (!email && validPhone_(record.contact) ? record.contact : '');
-    var plainBody = 'Yêu cầu thiết kế Classic\nMã yêu cầu: ' + record.requestId + '\nHọ tên: ' + record.name
+    var plainBody = 'Yêu cầu thiết kế ' + product.name + '\nMã sản phẩm: ' + (product.code || product.id) + '\nMã yêu cầu: ' + record.requestId + '\nHọ tên: ' + record.name
       + '\nEmail: ' + (email || 'Chưa cung cấp') + '\nSố điện thoại: ' + (phone || 'Chưa cung cấp')
       + '\nLời nhắn: ' + (record.note || 'Không có lời nhắn')
       + '\n\nHai ảnh PNG được đính kèm. Bản lưu riêng tư trên Google Drive: ' + privateUrl;
-    var htmlBody = '<h2>Yêu cầu thiết kế Classic</h2><p><b>Mã yêu cầu:</b> ' + escapeHtml_(record.requestId)
+    var htmlBody = '<h2>Yêu cầu thiết kế ' + escapeHtml_(product.name) + '</h2><p><b>Mã sản phẩm:</b> ' + escapeHtml_(product.code || product.id) + '</p><p><b>Mã yêu cầu:</b> ' + escapeHtml_(record.requestId)
       + '</p><p><b>Họ tên:</b> ' + escapeHtml_(record.name) + '</p><p><b>Email:</b> ' + escapeHtml_(email || 'Chưa cung cấp')
       + '</p><p><b>Số điện thoại:</b> ' + escapeHtml_(phone || 'Chưa cung cấp')
       + '</p><p><b>Lời nhắn:</b><br>' + escapeHtml_(record.note || 'Không có lời nhắn').replace(/\n/g, '<br>')
       + '</p><p><a href="' + escapeHtml_(privateUrl) + '">Mở bản lưu trong Google Drive</a> (dành cho chủ tài khoản)</p>';
-    var message = { to: INTAKE_RECIPIENT, subject: 'Thiết kế Classic - ' + record.name + ' [' + record.requestId + ']', body: plainBody, attachments: [frontBlob, backBlob], name: 'Khắc riêng Classic' };
+    var message = { to: INTAKE_RECIPIENT, subject: 'Thiết kế ' + product.name + ' - ' + record.name + ' [' + record.requestId + ']', body: plainBody, attachments: [frontBlob, backBlob], name: 'Khắc riêng' };
     // Large designs keep both attachments; omit duplicate inline copies to stay
     // below Gmail's total message-size limit after MIME/base64 encoding.
     if (frontFile.getSize() + backFile.getSize() <= 7 * 1024 * 1024) {

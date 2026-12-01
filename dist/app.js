@@ -6,6 +6,7 @@
   const SUBMISSION_ENDPOINT = window.CUSTOMIZER_CONFIG?.submissionEndpoint || '';
   const W = 900;
   const H = 1350;
+  const PRODUCT = typeof window !== 'undefined' ? window.ProductEditor : null;
   const SAFE = { x: 74, y: 74, w: 752, h: 1197 };
   const FINISHES = {
     classic: { label: 'Classic vàng xước', left: '#bd8c52', mid: '#f2d9a8', right: '#d2a36a', edge: '#704822' },
@@ -55,7 +56,7 @@
     const db = await dbPromise;
     if (!db) return null;
     return new Promise((resolve) => {
-      const request = db.transaction('drafts', 'readonly').objectStore('drafts').get('current');
+      const request = db.transaction('drafts', 'readonly').objectStore('drafts').get(PRODUCT?.draftKey || 'current');
       request.onsuccess = () => resolve(request.result || null);
       request.onerror = () => resolve(null);
     });
@@ -72,8 +73,8 @@
         if (note) note.innerHTML = '<i></i> Đang làm việc';
         return;
       }
-      const draft = { faces: state.faces, finish: state.finish, version: 1, savedAt: Date.now() };
-      const request = db.transaction('drafts', 'readwrite').objectStore('drafts').put(draft, 'current');
+      const draft = { faces: state.faces, finish: state.finish, productId:PRODUCT?.id || 'classic', version: 1, savedAt: Date.now() };
+      const request = db.transaction('drafts', 'readwrite').objectStore('drafts').put(draft, PRODUCT?.draftKey || 'current');
       request.onsuccess = () => { if (note) note.innerHTML = '<i></i> Đã lưu trên thiết bị'; };
       request.onerror = () => { if (note) note.innerHTML = '<i></i> Chưa lưu được'; };
     }, 350);
@@ -83,10 +84,10 @@
     clearTimeout(persistTimer);
     const db = await dbPromise;
     if (!db) return;
-    const draft = { faces: clone(state.faces), finish: state.finish, version: 1, savedAt: Date.now() };
+    const draft = { faces: clone(state.faces), finish: state.finish, productId:PRODUCT?.id || 'classic', version: 1, savedAt: Date.now() };
     await new Promise((resolve) => {
       const transaction = db.transaction('drafts', 'readwrite');
-      transaction.objectStore('drafts').put(draft, 'current');
+      transaction.objectStore('drafts').put(draft, PRODUCT?.draftKey || 'current');
       transaction.oncomplete = resolve;
       transaction.onerror = resolve;
       transaction.onabort = resolve;
@@ -174,6 +175,10 @@
   }
 
   function productBase(context, face, withGuides) {
+    if (PRODUCT?.isProduct) {
+      Object.assign(SAFE, PRODUCT.bounds(face));
+      PRODUCT.drawBase(context, face, withGuides); return;
+    }
     if (state.finish === 'silver') { drawSilverProduct(context, face, withGuides); return; }
     if (state.finish === 'copper') { drawCopperProduct(context, face, withGuides); return; }
     const finish = FINISHES[state.finish] || FINISHES.classic;
@@ -845,6 +850,7 @@
   function setFace(face) { stopPointerAction(); state.face = face; state.selectedId = state.faces[face].length ? state.faces[face][state.faces[face].length - 1].id : null; renderAll(); }
   function setTab(tab) { state.tab = tab; state.addMenuOpen = false; renderAll(); }
   function setFinish(finish) {
+    if (PRODUCT?.isProduct) return;
     if (!Object.hasOwn(FINISHES, finish) || state.finish === finish) return;
     stopPointerAction(); pushHistory(); state.finish = finish;
     renderAll(); saveDraft();
@@ -856,7 +862,7 @@
   }
 
   function ensureImages(face) {
-    return Promise.all(state.faces[face].filter((item) => item.type === 'image').map((item) => new Promise((resolve) => {
+    return Promise.all([PRODUCT?.ensureReady(), ...state.faces[face].filter((item) => item.type === 'image').map((item) => new Promise((resolve) => {
       const image = getImage(item.src);
       if (image.complete && image.naturalWidth) return resolve();
       const finish = () => {
@@ -867,14 +873,17 @@
       image.addEventListener('load', finish, { once: true });
       image.addEventListener('error', finish, { once: true });
       if (image.complete) finish();
-    })));
+    }))]);
   }
   async function exportFace(face) {
     await ensureImages(face);
     const exportCanvas = document.createElement('canvas'); exportCanvas.width = W; exportCanvas.height = H;
     const exportContext = exportCanvas.getContext('2d');
-    productBase(exportContext, face, false); drawItems(exportContext, face, null);
-    return new Promise((resolve) => exportCanvas.toBlob((blob) => resolve({ blob, dataUrl:exportCanvas.toDataURL('image/png') }), 'image/png'));
+    try {
+      productBase(exportContext, face, false); drawItems(exportContext, face, null);
+      const dataUrl = exportCanvas.toDataURL('image/png');
+      return new Promise((resolve, reject) => exportCanvas.toBlob((blob) => blob ? resolve({ blob, dataUrl }) : reject(new Error('IMAGE_EXPORT_FAILED')), 'image/png'));
+    } finally { if (PRODUCT?.isProduct) Object.assign(SAFE, PRODUCT.bounds(state.face)); }
   }
   function downloadBlob(blob, name) {
     if (!blob) return;
@@ -882,11 +891,14 @@
     document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
   function renderFaceDataUrl(face) {
+    if (PRODUCT?.isProduct && !PRODUCT.ready()) throw new Error('PRODUCT_PHOTOS_UNAVAILABLE');
     const exportCanvas = document.createElement('canvas'); exportCanvas.width = W; exportCanvas.height = H;
     const context = exportCanvas.getContext('2d');
     if (!context) throw new Error('Could not create the design image.');
-    productBase(context, face, false); drawItems(context, face, null);
-    return exportCanvas.toDataURL('image/png');
+    try {
+      productBase(context, face, false); drawItems(context, face, null);
+      return exportCanvas.toDataURL('image/png');
+    } finally { if (PRODUCT?.isProduct) Object.assign(SAFE, PRODUCT.bounds(state.face)); }
   }
   function dataUrlBytes(dataUrl) {
     const binary = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
@@ -940,14 +952,14 @@
       const front = dataUrlBytes(renderFaceDataUrl('front'));
       const back = dataUrlBytes(renderFaceDataUrl('back'));
       const archive = createStoredZip([
-        { name: 'thiet-ke-mat-truoc.png', bytes: front },
-        { name: 'thiet-ke-mat-sau.png', bytes: back }
+        { name: `thiet-ke-${PRODUCT?.filename || 'classic'}-mat-truoc.png`, bytes: front },
+        { name: `thiet-ke-${PRODUCT?.filename || 'classic'}-mat-sau.png`, bytes: back }
       ]);
-      downloadBlob(archive, 'thiet-ke-classic-hai-mat.zip');
+      downloadBlob(archive, `thiet-ke-${PRODUCT?.filename || 'classic'}-hai-mat.zip`);
       showToast('Đang tải file ZIP gồm hai ảnh PNG.');
     } catch (error) {
       console.error('Could not download both design faces', error);
-      showToast('Không tạo được file tải xuống. Vui lòng thử lại.');
+      showToast(error.message === 'PRODUCT_PHOTOS_UNAVAILABLE' ? 'Cần đủ ảnh sản phẩm hai mặt trước khi tải thiết kế.' : 'Không tạo được file tải xuống. Vui lòng thử lại.');
     }
   }
   async function combineDesignBlobs(frontBlob, backBlob) {
@@ -987,13 +999,14 @@
     try {
       addField('email', payload.contact.includes('@') ? payload.contact : '');
       addField('product', payload.product);
-      addField('_subject', 'Y\u00eau c\u1ea7u thi\u1ebft k\u1ebf Classic - ' + payload.name);
+      addField('_subject', `Yêu cầu thiết kế ${payload.product} - ${payload.name}`);
       addField('_template', 'table');
       addField('_url', window.location.href);
       const nextUrl = new URL('/submit-complete.html', window.location.origin);
       nextUrl.searchParams.set('request', requestId);
+      nextUrl.searchParams.set('product', PRODUCT?.id || 'classic');
       addField('_next', nextUrl.href);
-      addFile('attachment', attachmentBlob, 'thiet-ke-classic-hai-mat.png');
+      addFile('attachment', attachmentBlob, `thiet-ke-${PRODUCT?.filename || 'classic'}-hai-mat.png`);
       const attachedFile = new FormData(form).get('attachment');
       if (!(attachedFile instanceof File) || attachedFile.size !== attachmentBlob.size) throw new Error('The exported design file could not be added to the form.');
       form.action = SUBMISSION_ENDPOINT; form.method = 'POST'; form.enctype = 'multipart/form-data'; form.target = '_self';
@@ -1007,11 +1020,14 @@
   async function openPreview() {
     const modal = document.querySelector('#previewModal'); const area = document.querySelector('#previewExports');
     area.innerHTML = '<p class="panel-description">Đang tạo ảnh xem trước…</p>'; modal.hidden = false;
-    const [front, back] = await Promise.all([exportFace('front'), exportFace('back')]);
-    area.innerHTML = `<div class="preview-face"><img alt="Thiết kế mặt trước" src="${front.dataUrl}" /><strong>Mặt trước</strong></div><div class="preview-face"><img alt="Thiết kế mặt sau" src="${back.dataUrl}" /><strong>Mặt sau</strong></div>`;
-    document.querySelector('#downloadDesign').onclick = downloadBothFaces;
+    try {
+      const [front, back] = await Promise.all([exportFace('front'), exportFace('back')]);
+      area.innerHTML = `<div class="preview-face"><img alt="Thiết kế mặt trước" src="${front.dataUrl}" /><strong>Mặt trước</strong></div><div class="preview-face"><img alt="Thiết kế mặt sau" src="${back.dataUrl}" /><strong>Mặt sau</strong></div>`;
+      document.querySelector('#downloadDesign').onclick = downloadBothFaces;
+    } catch (_) { area.textContent = 'Chưa tạo được ảnh xem trước. Vui lòng kiểm tra ảnh sản phẩm rồi thử lại.'; }
   }
   function openSubmit() {
+    if (PRODUCT?.isProduct && !PRODUCT.ready()) { showToast('Cần đủ ảnh sản phẩm hai mặt trước khi gửi thiết kế.'); return; }
     document.querySelector('#submitModal').hidden = false;
     document.querySelector('#formFeedback').textContent = '';
     document.querySelector('#manualExport').hidden = Boolean(SUBMISSION_ENDPOINT);
@@ -1037,22 +1053,27 @@
   document.querySelectorAll('.rail-tab').forEach((button) => button.addEventListener('click', () => setTab(button.dataset.tab)));
   document.querySelectorAll('[data-finish]').forEach((button) => button.addEventListener('click', () => setFinish(button.dataset.finish)));
 
+  function buildSubmissionPayload(formData, frontDesign, backDesign) {
+    return {
+      name:String(formData.get('name') || '').trim(), contact:String(formData.get('contact') || '').trim(),
+      email:String(formData.get('contact') || '').trim().toLowerCase(), phone:String(formData.get('phone') || '').trim(),
+      note:String(formData.get('note') || '').trim(), product:PRODUCT?.name || 'Classic',
+      productId:PRODUCT?.id || 'classic', productCode:PRODUCT?.code || '',
+      designs:{ front:frontDesign.dataUrl, back:backDesign.dataUrl }
+    };
+  }
   document.querySelector('#submitForm').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget; if (!form.reportValidity()) return;
     const button = document.querySelector('#submitFormButton'); const feedback = document.querySelector('#formFeedback');
     if (button.disabled) return;
+    if (PRODUCT?.isProduct && !PRODUCT.ready()) { feedback.textContent = 'Cần đủ ảnh sản phẩm hai mặt trước khi gửi thiết kế.'; return; }
     button.disabled = true; button.textContent = 'Đang gửi…'; feedback.classList.remove('is-success');
     try {
       const destination = await window.DesignIntake.resolveEndpoint(window.CUSTOMIZER_CONFIG || {});
       const formData = new FormData(form);
       const [frontDesign, backDesign] = await Promise.all([exportFace('front'), exportFace('back')]);
-      const payload = {
-        name:String(formData.get('name') || '').trim(), contact:String(formData.get('contact') || '').trim(),
-        email:String(formData.get('contact') || '').trim().toLowerCase(), phone:String(formData.get('phone') || '').trim(),
-        note:String(formData.get('note') || '').trim(), product:'Classic',
-        designs:{ front:frontDesign.dataUrl, back:backDesign.dataUrl }
-      };
+      const payload = buildSubmissionPayload(formData, frontDesign, backDesign);
       if (!destination.endpoint) {
         feedback.textContent = 'Email/Drive nhận đơn chưa được kết nối. Thiết kế chưa được gửi; hãy dùng “Tải ảnh PNG” để lưu bản thiết kế.';
         feedback.classList.remove('is-success');
@@ -1092,6 +1113,7 @@
     }
   });
 
+  PRODUCT?.initialize(() => draw());
   (async () => {
     const saved = await readDraft();
     if (saved?.faces?.front && saved?.faces?.back) { state.faces = saved.faces; state.finish = normalizeFinish(saved.finish); }

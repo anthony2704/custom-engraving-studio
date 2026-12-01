@@ -37,7 +37,8 @@
   }
   function productCardMarkup(product) {
     const hasPhotos = Boolean(safeImageUrl(product.images?.front) || safeImageUrl(product.images?.back));
-    return `<article class="product-card" data-product-id="${escapeHtml(product.id)}"><div class="product-card-media">${productFaceMarkup(product, 'front')}${productFaceMarkup(product, 'back')}</div><div class="product-card-info"><h2 class="product-card-title">${escapeHtml(product.name)}</h2><button class="product-card-action" type="button" data-view-product="${escapeHtml(product.id)}" aria-label="Xem hai mặt ${escapeHtml(product.name)}" ${hasPhotos ? '' : 'disabled'}>${hasPhotos ? 'Xem ảnh lớn' : 'Đang cập nhật ảnh'}</button></div></article>`;
+    const editorUrl = `/san-pham/${encodeURIComponent(product.id)}/`;
+    return `<article class="product-card" data-product-id="${escapeHtml(product.id)}"><div class="product-card-media">${productFaceMarkup(product, 'front')}${productFaceMarkup(product, 'back')}</div><div class="product-card-info"><h2 class="product-card-title">${escapeHtml(product.name)}</h2><div class="product-card-actions"><button class="product-card-action" type="button" data-view-product="${escapeHtml(product.id)}" aria-label="Xem hai mặt ${escapeHtml(product.name)}" ${hasPhotos ? '' : 'disabled'}>${hasPhotos ? 'Xem ảnh lớn' : 'Đang cập nhật ảnh'}</button><a class="product-card-customize" href="${escapeHtml(editorUrl)}" aria-label="Khắc riêng ${escapeHtml(product.name)}">Khắc riêng</a></div></div></article>`;
   }
   function bindImageFallbacks(container) {
     container.querySelectorAll('img[data-photo-face]').forEach((image) => image.addEventListener('error', () => {

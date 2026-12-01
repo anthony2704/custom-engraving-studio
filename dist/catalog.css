@@ -58,6 +58,9 @@
 .catalog-page .product-card-info { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 14px; padding: 19px 19px 20px; }
 .catalog-page .product-card-title { margin: 0; color: #24313b; font-size: 18px; font-weight: 600; letter-spacing: -.25px; line-height: 1.4; overflow-wrap: anywhere; }
 .catalog-page .product-card-code { margin: 7px 0 18px; color: #7b8790; font-size: 14px; line-height: 1.5; }
+.catalog-page .product-card-actions { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 9px; margin-top: auto; padding-top: 18px; }
+.catalog-page .product-card-customize { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; padding: 8px 14px; border: 1px solid #bf3733; border-radius: 7px; background: #bf3733; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.5; text-align: center; text-decoration: none; transition: background .18s, border-color .18s; }
+.catalog-page .product-card-customize:hover { border-color: #9e2926; background: #9e2926; }
 .catalog-page .product-card-action { display: inline-flex; width: 100%; min-height: 42px; align-items: center; justify-content: center; gap: 8px; margin-top: auto; padding: 8px 12px; border: 1px solid #dfe4e8; border-radius: 7px; background: #fff; color: #44545f; text-decoration: none; text-align: center; font-size: 14px; font-weight: 600; cursor: pointer; transition: border-color .18s, background .18s, color .18s; }
 .catalog-page .product-card-action:hover { border-color: #c98c87; background: #fffafa; color: #a3322e; }
 .catalog-page .product-card-action:disabled { border-color: #e3e7eb; background: #f5f7f8; color: #8b979f; cursor: default; }

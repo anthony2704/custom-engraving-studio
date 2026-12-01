@@ -20,6 +20,7 @@
     <main class="workspace">
       <section class="stage-panel" aria-label="Bản xem trước sản phẩm">
         <div class="stage-heading"><div><p class="eyebrow">BỘ SƯU TẬP · CLASSIC</p><h1>Thiết kế của bạn</h1></div><div class="stage-heading-actions"><button class="preview-button" id="downloadFaces" type="button">Tải 2 mặt</button><button class="preview-button" id="openPreview" type="button"><span class="preview-eye" aria-hidden="true">◉</span> Xem trước</button></div></div>
+        <p id="productPhotoStatus" class="product-photo-status" role="status" aria-live="polite" hidden></p>
         <div class="product-finish-picker" role="group" aria-label="Màu sản phẩm">
           <span class="product-finish-label">Màu sản phẩm</span>
           <div class="product-finish-options">
@@ -61,6 +62,8 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="/config.js"></script>
     <script src="/submission.js"></script>
+    <script src="/products.js"></script>
+    <script src="/product-editor.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

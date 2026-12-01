@@ -2,6 +2,39 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_BODY_BYTES = 14 * 1024 * 1024;
 const REQUEST_ID = /^[a-zA-Z0-9_-]{16,100}$/;
 const SCRIPT_URL = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/;
+// Keep identities in sync with products.js. The wire protocol remains Classic
+// until the owner's Apps Script can be upgraded; the note carries the model.
+const PRODUCTS = [
+  ['classic', 'Classic', ''],
+  ['z91820', 'Zorro Z91820', 'Z91820'],
+  ['z-ls011b', 'Zorro Z-LS011B', 'Z-LS011B'],
+  ['z91771b', 'Zorro Z91771B', 'Z91771B'],
+  ['z8267b', 'Zorro Z8267B', 'Z8267B'],
+  ['z6007a', 'Zorro Z6007A', 'Z6007A'],
+  ['z6007b', 'Zorro Z6007B', 'Z6007B'],
+  ['z91328c', 'Zorro Z91328C', 'Z91328C'],
+  ['z91770b', 'Zorro Z91770B', 'Z91770B'],
+  ['z91006b', 'Zorro Z91006B', 'Z91006B'],
+  ['z8391', 'Zorro Z8391', 'Z8391'],
+  ['z91329b', 'Zorro Z91329B', 'Z91329B'],
+  ['armor-22mm', 'ZR Armor Dày 2.2mm', ''],
+  ['dong-coi', 'ZR Đồng Cối', ''],
+  ['z9610a-0', 'Zorro Z9610A-0', 'Z9610A-0'],
+  ['z9978b', 'Zorro Z9978B', 'Z9978B'],
+  ['z8268b', 'Zorro Z8268B', 'Z8268B'],
+  ['z8265b', 'Zorro Z8265B', 'Z8265B'],
+  ['vang-tron', 'Vàng Trơn Zorro', ''],
+  ['bac-tron', 'Bạc Trơn Zorro', ''],
+  ['dong-do-copper', 'Đồng Đỏ Copper', ''],
+  ['zc5-slim', 'ZC5-Slim', 'ZC5-Slim']
+];
+
+function selectedProduct(data) {
+  const product = PRODUCTS.find(([, name]) => name === data.product);
+  if (!product || (data.productId !== undefined && data.productId !== product[0])
+    || (data.productCode !== undefined && data.productCode !== product[2])) throw new Error('INVALID_REQUEST');
+  return { id: product[0], name: product[1], code: product[2] };
+}
 
 function json(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -87,12 +120,19 @@ export async function onRequestPost({ request, env }) {
     if (data.email !== undefined && !email) throw new Error('INVALID_REQUEST');
     const phone = customerPhone(data.phone || '');
     const customerNote = textField(data.note || '', 3000);
+    const product = selectedProduct(data);
+    const productPrefix = product.name === 'Classic' ? ''
+      : `[Sản phẩm: ${product.name}${product.code ? ` | Mã: ${product.code}` : ''}]\n\n`;
     const legacyPhoneNote = phone ? `\n\nSố điện thoại: ${phone}` : '';
     payload = {
       secret: env.DESIGN_INTAKE_SECRET, requestId: data.requestId,
-      name: textField(data.name, 120, true), contact, email, phone, customerNote,
-      // Deployed v1 scripts only understand note; retain the phone during upgrade.
-      note: customerNote.slice(0, 3000 - legacyPhoneNote.length) + legacyPhoneNote, product: 'Classic',
+      name: textField(data.name, 120, true), contact, email, phone,
+      actualProduct: product.name, productId: product.id, productCode: product.code,
+      originalCustomerNote: customerNote,
+      // v1 reads note; v2 reads customerNote. Both must retain model identity.
+      customerNote: productPrefix + customerNote.slice(0, 3000 - productPrefix.length),
+      note: productPrefix + customerNote.slice(0, 3000 - productPrefix.length - legacyPhoneNote.length) + legacyPhoneNote,
+      product: 'Classic',
       designs: { front: pngImage(data.designs?.front), back: pngImage(data.designs?.back) }
     };
     if (/[\r\n]/.test(payload.name + payload.contact)) throw new Error('INVALID_REQUEST');
