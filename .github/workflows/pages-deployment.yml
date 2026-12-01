@@ -27,6 +27,7 @@ jobs:
           node scripts/check-image-resize.mjs
           node scripts/check-text-components.mjs
           node scripts/check-rotation.mjs
+          node scripts/check-keyboard-delete.mjs
           node scripts/check-intake.mjs
           node scripts/check-google-apps-script.mjs
 

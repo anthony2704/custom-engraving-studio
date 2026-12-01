@@ -910,6 +910,7 @@
   }
   function handleCanvasPointerDown(event) {
     if (state.dragging || (event.button !== undefined && event.button !== 0)) return;
+    canvas.focus?.({ preventScroll:true });
     const point = pointerPoint(event); const rotation = hitRotationHandle(point, event.pointerType);
     if (rotation) {
       const item = selectedItem(); const box = itemBounds(ctx, item);
@@ -1177,7 +1178,26 @@
   }
   document.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => { document.getElementById(button.dataset.close).hidden = true; }));
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => backdrop.addEventListener('click', (event) => { if (event.target === backdrop) backdrop.hidden = true; }));
-  document.addEventListener('keydown', (event) => { if (event.key === 'Escape') document.querySelectorAll('.modal-backdrop').forEach((modal) => { modal.hidden = true; }); });
+  function isEditingTarget(target) {
+    return Boolean(target && (target.isContentEditable
+      || target.closest?.('input, textarea, select, [role="textbox"], [contenteditable]:not([contenteditable="false"])')));
+  }
+  function handleEditorKeyDown(event) {
+    if (event.key === 'Escape') {
+      document.querySelectorAll('.modal-backdrop').forEach((modal) => { modal.hidden = true; }); return;
+    }
+    if (event.key !== 'Delete' || event.defaultPrevented || event.repeat || event.isComposing
+      || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (isEditingTarget(document.activeElement) || isEditingTarget(event.target)
+      || (event.composedPath?.() || []).some(isEditingTarget)) return;
+    if (document.querySelector('.modal-backdrop:not([hidden]), dialog[open]')) return;
+    const item = selectedItem();
+    if (!item) return;
+    event.preventDefault();
+    if (state.dragging) stopPointerAction();
+    deleteItem(item.id);
+  }
+  document.addEventListener('keydown', handleEditorKeyDown);
   document.querySelector('#openPreview').addEventListener('click', openPreview);
   document.querySelector('#downloadFaces').addEventListener('click', downloadBothFaces);
   document.querySelector('#openSubmit').addEventListener('click', openSubmit);

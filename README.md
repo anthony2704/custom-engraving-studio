@@ -51,6 +51,8 @@ Selected images can be resized directly by dragging any corner handle, keeping t
 
 Selected text and images also have a circular rotation handle connected to the selection frame. Drag it through 360°, hold Shift to snap to 15° increments, or use **Góc xoay**, **+90°**, and **Đặt lại** in the selected object's controls. The handle remains reachable near canvas edges and supports mouse/touch at any preview zoom. Rotated image corners preserve aspect ratio and their opposite anchor. Each rotation gesture or committed angle is one undo step; rotation is stored per layer and face in existing drafts and included in both PNG exports. Old drafts without an angle render at 0°. Rotation handles and editing guides are excluded from exported images. Check with `node scripts/check-rotation.mjs`.
 
+Press **Delete** to remove the selected component on the current face, with the existing undo and autosave behavior. Clicking the canvas gives it keyboard focus. Text/number inputs, textareas, selects, editable content, open dialogs, IME composition and modified shortcuts keep their normal editing behavior. Holding Delete removes only one component per key press. Check with `node scripts/check-keyboard-delete.mjs`.
+
 Brushed silver and copper have dedicated Canvas materials: silver has a bright warm-neutral face, fine grain and chrome edges; copper has a polished orange-red face and matching copper rim/hinge. Front/back previews and exports use the same deterministic renderers. Check material isolation and guide-free exports with `node scripts/check-silver-finish.mjs`.
 
 Customers can download both faces together as a ZIP containing separate front and back PNG files.
