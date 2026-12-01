@@ -1,6 +1,6 @@
 ẢNH SẢN PHẨM ZORRO
 
-Các thư mục cho 21 mẫu đã được tạo sẵn trong public/products/.
+Các thư mục cho 22 mẫu đã được tạo sẵn trong public/products/.
 Mở đúng thư mục của mẫu và import hai ảnh:
   front.png = mặt trước
   back.png  = mặt sau
@@ -29,9 +29,10 @@ Có thể import trực tiếp vào cùng đường dẫn trong thư mục dự 
 sau đó commit/push lên GitHub. Tệp .gitkeep chỉ để giữ thư mục trống;
 bạn có thể giữ nguyên khi thêm ảnh.
 
-TÊN THƯ MỤC CHO 21 MẪU
+TÊN THƯ MỤC CHO 22 MẪU
 
 z91820         — Zorro Z91820
+z92070         — Zorro Z92070
 z-ls011b       — Zorro Z-LS011B
 z91771b        — Zorro Z91771B
 z8267b         — Zorro Z8267B

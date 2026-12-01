@@ -372,4 +372,54 @@ const longModel = {
 assert.equal(post(longModel).success, true);
 assert.equal(record(longModel.requestId).note, fullOriginal);
 
+// Emulate an owner's currently deployed v3 allowlist predating the new model.
+// It rejects before writing; the proxy's bounded Classic retry saves the order.
+const newModel = {
+  ...base, requestId: 'design_request_z92070_bridge', product: 'Classic', actualProduct: 'Zorro Z92070',
+  productId: 'z92070', productCode: 'Z92070', originalCustomerNote: 'Khắc mẫu mới',
+  customerNote: '[Sản phẩm: Zorro Z92070 | Mã: Z92070]\n\nKhắc mẫu mới',
+  note: '[Sản phẩm: Zorro Z92070 | Mã: Z92070]\n\nKhắc mẫu mới\n\nSố điện thoại: +84 912 345 678'
+};
+const newModelIndex = context.INTAKE_PRODUCTS.findIndex(product => product[0] === 'z92070');
+assert.ok(newModelIndex >= 0);
+const [newModelIdentity] = context.INTAKE_PRODUCTS.splice(newModelIndex, 1);
+const beforeOldModelFolders = folders.size;
+const beforeOldModelMail = messages.length;
+assert.equal(post(newModel).code, 'INVALID_FIELD');
+assert.equal(folders.size, beforeOldModelFolders);
+assert.equal(messages.length, beforeOldModelMail);
+const compatibilityPayload = request => ({ ...request, actualProduct: 'Classic', productId: 'classic', productCode: '', originalCustomerNote: request.customerNote });
+result = post(compatibilityPayload(newModel));
+assert.equal(result.success, true);
+assert.equal(result.emailSent, true);
+assert.equal(record(newModel.requestId).product, 'Classic');
+assert.match(record(newModel.requestId).note, /Sản phẩm: Zorro Z92070 \| Mã: Z92070/);
+assert.match(messages.at(-1).body, /Sản phẩm: Zorro Z92070 \| Mã: Z92070/);
+const fallbackSavedFolderCount = folders.size;
+const fallbackSavedMailCount = messages.length;
+context.INTAKE_PRODUCTS.splice(newModelIndex, 0, newModelIdentity);
+result = post(newModel);
+assert.equal(result.success, true, 'after Google upgrade the original model payload must match the saved compatibility request');
+assert.equal(result.duplicate, true);
+assert.equal(folders.size, fallbackSavedFolderCount);
+assert.equal(messages.length, fallbackSavedMailCount);
+assert.equal(post({ ...newModel, originalCustomerNote: 'Changed note', customerNote: newModel.customerNote + ' changed', note: newModel.note + ' changed' }).code, 'REQUEST_CONFLICT');
+
+// A pending compatibility order can be retried after upgrade and mailed once
+// with the actual model title, without creating another order.
+context.INTAKE_PRODUCTS.splice(newModelIndex, 1);
+quota = 0;
+const newModelPending = { ...newModel, requestId: 'design_request_z92070_pending' };
+assert.equal(post(compatibilityPayload(newModelPending)).emailSent, false);
+const pendingCompatibilityFolders = folders.size;
+context.INTAKE_PRODUCTS.splice(newModelIndex, 0, newModelIdentity);
+quota = 100;
+result = post(newModelPending);
+assert.equal(result.duplicate, true);
+assert.equal(result.emailSent, true);
+assert.equal(folders.size, pendingCompatibilityFolders);
+assert.match(messages.at(-1).subject, /Thiết kế Zorro Z92070/);
+post(newModelPending);
+assert.equal(messages.filter(message => message.subject.includes(newModelPending.requestId)).length, 1);
+
 console.log('Apps Script checks passed: canonical model metadata/mail, Classic-only deployment replay, email-grouped folders, phone metadata, nested retry, storage recovery, authorization and quota fallback. No cloud requests or real mail.');

@@ -1,10 +1,10 @@
 # Khắc riêng
 
-Buildless static product designers for Classic and the 21 Zorro models, with separate front/back faces and product-specific photos.
+Buildless static product designers for Classic and the 22 Zorro models, with separate front/back faces and product-specific photos.
 
 ## Zorro collection
 
-`/san-pham/` lists the 21 names/codes supplied by the shop. Each card presents the front and back side by side, with accent-insensitive name/code search and a larger two-face preview when photos exist. Its **Khắc riêng** link opens that model's own designer at `/san-pham/<id>/`. `/san-pham/classic/` serves the Classic designer; `/` remains its alias. Editor brand/breadcrumb links return to the collection.
+`/san-pham/` lists the 22 names/codes supplied by the shop. Each card presents the front and back side by side, with accent-insensitive name/code search and a larger two-face preview when photos exist. Its **Khắc riêng** link opens that model's own designer at `/san-pham/<id>/`. `/san-pham/classic/` serves the Classic designer; `/` remains its alias. Editor brand/breadcrumb links return to the collection.
 
 Import product photos directly into the prepared `public/products/<id>/` folders: put `front.png` and `back.png` in the model's own folder. JPG, JPEG and WEBP extensions also work. For example, Z91328C uses `public/products/z91328c/front.png` and `public/products/z91328c/back.png`. On GitHub, open that folder and choose **Add file > Upload files**, upload both photos and commit; the existing GitHub Actions workflow publishes them. The complete folder list and Vietnamese instructions are in `public/products/README.txt`.
 
@@ -14,7 +14,7 @@ Each Zorro editor saves an independent browser draft under `product:<id>`; Class
 
 Photographed products can define `editor.engravingArea:{front:{x,y,width,height,radius},back:{...}}`. Coordinates and dimensions are fractions of the original, uncropped photo; radius is a fraction of its smaller dimension. This keeps calibrated guides aligned with the product after margin trimming and scaling. Z91328C is calibrated separately on both photos, with an even inset inside the silver panel and rounded corners. An explicit legacy `editor.bounds` still takes precedence. Guides appear only while editing and are omitted from PNG previews, downloads and submitted images.
 
-Run `node scripts/sync-static.mjs` to prepare `dist/`, including the collection, Classic designer, all 21 Zorro editor pages with model-specific titles/descriptions, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
+Run `node scripts/sync-static.mjs` to prepare `dist/`, including the collection, Classic designer, all 22 Zorro editor pages with model-specific titles/descriptions, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
 
 ## Receiving customer designs
 

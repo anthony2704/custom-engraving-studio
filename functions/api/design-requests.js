@@ -7,6 +7,7 @@ const SCRIPT_URL = /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/e
 const PRODUCTS = [
   ['classic', 'Classic', ''],
   ['z91820', 'Zorro Z91820', 'Z91820'],
+  ['z92070', 'Zorro Z92070', 'Z92070'],
   ['z-ls011b', 'Zorro Z-LS011B', 'Z-LS011B'],
   ['z91771b', 'Zorro Z91771B', 'Z91771B'],
   ['z8267b', 'Zorro Z8267B', 'Z8267B'],
@@ -144,11 +145,24 @@ export async function onRequestPost({ request, env }) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 65000);
   try {
-    const response = await fetch(env.GOOGLE_APPS_SCRIPT_URL, {
+    const submit = (body) => fetch(env.GOOGLE_APPS_SCRIPT_URL, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(payload), redirect: 'follow', signal: controller.signal
+      body: JSON.stringify(body), redirect: 'follow', signal: controller.signal
     });
-    const result = await response.json().catch(() => null);
+    let response = await submit(payload);
+    let result = await response.json().catch(() => null);
+    // A deployed model-aware script can predate newly added catalog models.
+    // INVALID_FIELD is returned by validation before any Drive/mail operation.
+    // Retry once using its Classic schema; retain the selected model in every
+    // note field because different script versions prefer different fields.
+    if (payload.actualProduct !== 'Classic' && response.ok && result?.success === false
+      && result.code === 'INVALID_FIELD' && (result.stored === undefined || result.stored === false)
+      && (result.emailSent === undefined || result.emailSent === false)
+      && (result.requestId === undefined || result.requestId === payload.requestId)) {
+      const legacyPayload = { ...payload, product: 'Classic', actualProduct: 'Classic', productId: 'classic', productCode: '', originalCustomerNote: payload.customerNote };
+      response = await submit(legacyPayload);
+      result = await response.json().catch(() => null);
+    }
     // Google can return an HTML sign-in/error page or HTTP 200 with success:false.
     if (!response.ok || result?.success !== true || result.stored !== true
       || result.requestId !== payload.requestId || typeof result.emailSent !== 'boolean') {

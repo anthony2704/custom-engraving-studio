@@ -10,6 +10,7 @@ var INTAKE_EMAIL_LEASE_MS = 10 * 60 * 1000;
 var INTAKE_PRODUCTS = [
   ['classic', 'Classic', ''],
   ['z91820', 'Zorro Z91820', 'Z91820'],
+  ['z92070', 'Zorro Z92070', 'Z92070'],
   ['z-ls011b', 'Zorro Z-LS011B', 'Z-LS011B'],
   ['z91771b', 'Zorro Z91771B', 'Z91771B'],
   ['z8267b', 'Zorro Z8267B', 'Z8267B'],
@@ -141,7 +142,8 @@ function hasProductPrefix_(note, product) {
 
 function recordProduct_(record) {
   var product = INTAKE_PRODUCTS.filter(function (entry) { return entry[1] === record.product; })[0];
-  if (record.version < 3 && record.product === 'Classic' && typeof record.note === 'string') {
+  if (record.product === 'Classic' && typeof record.note === 'string'
+    && (record.version < 3 || (record.version === 3 && record.productId === 'classic' && record.productCode === ''))) {
     // A legacy deployment stores the canonical model in this generated prefix.
     var bridged = INTAKE_PRODUCTS.filter(function (entry) {
       return entry[1] !== 'Classic' && hasProductPrefix_(record.note, { name: entry[1], code: entry[2] });
@@ -219,8 +221,15 @@ function persistDesign_(parentId, design) {
     var recordFile = firstFile_(folder, 'request.json');
     var record = recordFile ? JSON.parse(recordFile.getBlob().getDataAsString('UTF-8')) : null;
     if (record && ((record.version === 1 && !design.legacyModelNote) || (record.version === 2 && !design.v2ModelNote))) fail_('REQUEST_CONFLICT');
+    // An older v3 deployment may accept a new model only through the proxy's
+    // Classic compatibility payload. Its exact generated model note and wire
+    // fingerprint still identify the same saved request after Google upgrades.
+    var fallbackReplay = record && record.version === 3 && record.product === 'Classic'
+      && record.productId === 'classic' && record.productCode === '' && design.product !== 'Classic'
+      && hasProductPrefix_(record.note, { name: design.product, code: design.productCode })
+      && record.fingerprint === design.v2Fingerprint;
     var expectedFingerprint = record && record.version === 1 ? design.legacyFingerprint
-      : record && record.version === 2 ? design.v2Fingerprint : design.fingerprint;
+      : (record && record.version === 2) || fallbackReplay ? design.v2Fingerprint : design.fingerprint;
     if (record && record.fingerprint !== expectedFingerprint) fail_('REQUEST_CONFLICT');
     if (record && record.stored === true) return { folderId: folder.getId(), duplicate: true };
     if (!record) {

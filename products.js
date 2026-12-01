@@ -17,6 +17,7 @@
 // public/products/<id>/ are discovered automatically when the URL field is empty.
 window.ZORRO_PRODUCTS = [
   { id:'z91820', name:'Zorro Z91820', code:'Z91820', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
+  { id:'z92070', name:'Zorro Z92070', code:'Z92070', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z-ls011b', name:'Zorro Z-LS011B', code:'Z-LS011B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z91771b', name:'Zorro Z91771B', code:'Z91771B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },
   { id:'z8267b', name:'Zorro Z8267B', code:'Z8267B', images:{ front:'', back:'' }, editor:{ imageFit:'contain' } },

@@ -82,7 +82,9 @@ await check('every catalog model is allowlisted and preserved for legacy v1/v2 G
   const catalog = { window: {} };
   vm.runInNewContext(await readFile(new URL('products.js', root), 'utf8'), catalog);
   for (const product of catalog.window.ZORRO_PRODUCTS) {
+    let calls = 0;
     await withProxyFetch(async (_url, options) => {
+      calls++;
       const forwarded = JSON.parse(options.body);
       assert.equal(forwarded.product, 'Classic', 'legacy Google deployments must keep accepting the wire product');
       assert.equal(forwarded.actualProduct, product.name);
@@ -97,6 +99,87 @@ await check('every catalog model is allowlisted and preserved for legacy v1/v2 G
       const response = await proxy.onRequestPost(context({ ...payload, requestId, product: product.name, productId: product.id, productCode: product.code, note: 'Khắc hai mặt', phone: '0912345678' }));
       assert.equal(response.status, 200, `Rejected catalog model ${product.id}`);
     });
+    assert.equal(calls, 1, `Successful model ${product.id} must use one Google POST`);
+  }
+});
+
+await check('new model rejected by an older model-aware Google script uses one safe Classic retry with the same ID and visible model notes', async () => {
+  const sent = [];
+  await withProxyFetch(async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return Response.json(sent.length === 1 ? { success: false, code: 'INVALID_FIELD' } : goodResult());
+  }, async () => {
+    const response = await proxy.onRequestPost(context({ ...payload, requestId, product: 'Zorro Z92070', productId: 'z92070', productCode: 'Z92070', note: 'Mẫu mới', phone: '0912345678' }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).stored, true);
+  });
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0].actualProduct, 'Zorro Z92070');
+  assert.equal(sent[1].requestId, sent[0].requestId);
+  assert.equal(sent[1].product, 'Classic');
+  assert.equal(sent[1].actualProduct, 'Classic');
+  assert.equal(sent[1].productId, 'classic');
+  assert.equal(sent[1].productCode, '');
+  assert.equal(sent[1].designs.front, sent[0].designs.front);
+  assert.equal(sent[1].designs.back, sent[0].designs.back);
+  assert.equal(sent[1].secret, env.DESIGN_INTAKE_SECRET);
+  for (const field of ['note', 'customerNote', 'originalCustomerNote']) {
+    assert.ok(sent[1][field].startsWith('[Sản phẩm: Zorro Z92070 | Mã: Z92070]\n\n'));
+    assert.match(sent[1][field], /Mẫu mới/);
+    assert.ok(sent[1][field].length <= 3000);
+  }
+  assert.match(sent[1].note, /Số điện thoại: 0912345678/);
+});
+
+await check('a second validation rejection stops after two calls', async () => {
+  let calls = 0;
+  await withProxyFetch(async () => { calls++; return Response.json({ success: false, code: 'INVALID_FIELD' }); }, async () => {
+    assert.equal((await proxy.onRequestPost(context({ ...payload, requestId, product: 'Zorro Z92070' }))).status, 502);
+  });
+  assert.equal(calls, 2);
+});
+
+for (const upstream of [
+  { success: false, code: 'STORAGE_FAILED' },
+  { success: false, code: 'REQUEST_CONFLICT' },
+  { success: false, code: 'UNAUTHORIZED' },
+  { success: false, code: 'INVALID_FIELD', stored: true },
+  { success: false, code: 'INVALID_FIELD', stored: 'true' },
+  { success: false, code: 'INVALID_FIELD', stored: 1 },
+  { success: false, code: 'INVALID_FIELD', emailSent: true },
+  { success: false, code: 'INVALID_FIELD', emailSent: 'false' },
+  { success: false, code: 'INVALID_FIELD', emailSent: 1 },
+  { success: false, code: 'INVALID_FIELD', requestId: 'another-request-id' },
+  { success: 'false', code: 'INVALID_FIELD' }
+]) {
+  await check(`new model ${upstream.code} response without explicit no-storage validation evidence is not retried (${JSON.stringify(upstream)})`, async () => {
+    let calls = 0;
+    await withProxyFetch(async () => { calls++; return Response.json(upstream); }, async () => {
+      assert.equal((await proxy.onRequestPost(context({ ...payload, requestId, product: 'Zorro Z92070' }))).status, 502);
+    });
+    assert.equal(calls, 1);
+  });
+}
+
+await check('Classic validation rejection is never retried', async () => {
+  let calls = 0;
+  await withProxyFetch(async () => { calls++; return Response.json({ success: false, code: 'INVALID_FIELD' }); }, async () => {
+    assert.equal((await proxy.onRequestPost(context())).status, 502);
+  });
+  assert.equal(calls, 1);
+});
+
+await check('new model HTTP errors and sign-in HTML never trigger the compatibility retry', async () => {
+  for (const kind of ['http-error', 'html']) {
+    let calls = 0;
+    await withProxyFetch(async () => {
+      calls++;
+      return kind === 'http-error' ? Response.json({ success: false, code: 'INVALID_FIELD' }, { status: 500 })
+        : new Response('<html>Sign in</html>');
+    }, async () => {
+      assert.equal((await proxy.onRequestPost(context({ ...payload, requestId, product: 'Zorro Z92070' }))).status, 502);
+    });
+    assert.equal(calls, 1);
   }
 });
 
@@ -243,14 +326,19 @@ await check('Drive stored + email failed is acknowledged without claiming email 
 await check('proxy timeout reports uncertainty with matching request ID', async () => {
   const savedSetTimeout = globalThis.setTimeout;
   globalThis.setTimeout = (callback) => savedSetTimeout(callback, 0);
+  let calls = 0;
   try {
-    await withProxyFetch((_url, options) => new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true })), async () => {
-      const response = await proxy.onRequestPost(context());
+    await withProxyFetch((_url, options) => {
+      calls++;
+      return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
+    }, async () => {
+      const response = await proxy.onRequestPost(context({ ...payload, requestId, product: 'Zorro Z92070' }));
       const result = await response.json();
       assert.equal(response.status, 504);
       assert.equal(result.code, 'TIMEOUT');
       assert.equal(result.requestId, requestId);
     });
+    assert.equal(calls, 1, 'uncertain new-model submission must never be posted again automatically');
   } finally { globalThis.setTimeout = savedSetTimeout; }
 });
 

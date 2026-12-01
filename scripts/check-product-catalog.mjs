@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 
 const root = new URL('../', import.meta.url);
-const expectedNames = ['Zorro Z91820', 'Zorro Z91771B', 'Zorro Z6007A', 'Zorro Z91328C', 'Zorro Z91006B', 'Zorro Z91329B', 'ZR Đồng Cối', 'Zorro Z9978B', 'Zorro Z8265B', 'Bạc Trơn Zorro', 'ZC5-Slim', 'Zorro Z-LS011B', 'Zorro Z8267B', 'Zorro Z6007B', 'Zorro Z91770B', 'Zorro Z8391', 'ZR Armor Dày 2.2mm', 'Zorro Z9610A-0', 'Zorro Z8268B', 'Vàng Trơn Zorro', 'Đồng Đỏ Copper'];
+const expectedNames = ['Zorro Z91820', 'Zorro Z91771B', 'Zorro Z6007A', 'Zorro Z91328C', 'Zorro Z91006B', 'Zorro Z91329B', 'ZR Đồng Cối', 'Zorro Z9978B', 'Zorro Z8265B', 'Bạc Trơn Zorro', 'ZC5-Slim', 'Zorro Z-LS011B', 'Zorro Z8267B', 'Zorro Z6007B', 'Zorro Z91770B', 'Zorro Z8391', 'ZR Armor Dày 2.2mm', 'Zorro Z9610A-0', 'Zorro Z8268B', 'Vàng Trơn Zorro', 'Đồng Đỏ Copper', 'Zorro Z92070'];
 const productsSource = await readFile(new URL('products.js', root), 'utf8');
 const catalogSource = await readFile(new URL('catalog.js', root), 'utf8');
 
@@ -62,10 +62,10 @@ let passed = 0;
 async function check(name, callback) { await callback(); passed += 1; process.stdout.write(`PASS ${name}\n`); }
 
 // Checks follow the completed catalog implementation.
-await check('catalog contains the exact 21 requested models with unique IDs and explicit two-face photo fields', () => {
-  const fixture = catalog(); assert.equal(fixture.products.length, 21);
+await check('catalog contains the exact requested models with unique IDs and explicit two-face photo fields', () => {
+  const fixture = catalog(); assert.equal(fixture.products.length, expectedNames.length);
   assert.deepEqual(Array.from(fixture.products, (product) => product.name).sort(), [...expectedNames].sort());
-  assert.equal(new Set(fixture.products.map((product) => product.id)).size, 21);
+  assert.equal(new Set(fixture.products.map((product) => product.id)).size, expectedNames.length);
   for (const product of fixture.products) {
     assert.match(product.id, /^[a-z0-9-]+$/); assert.ok(product.name.trim()); assert.notEqual(product.name.trim().toLowerCase(), 'input');
     assert.equal(typeof product.images.front, 'string'); assert.equal(typeof product.images.back, 'string');
@@ -74,22 +74,22 @@ await check('catalog contains the exact 21 requested models with unique IDs and 
 
 await check('initial catalog renders all models with front and back views and honest photo status', () => {
   const fixture = catalog(); const grid = fixture.control('productGrid');
-  assert.equal(grid.querySelectorAll('[data-product-id]').length, 21);
-  assert.equal(grid.querySelectorAll('.product-card-face').length, 42);
+  assert.equal(grid.querySelectorAll('[data-product-id]').length, expectedNames.length);
+  assert.equal(grid.querySelectorAll('.product-card-face').length, expectedNames.length * 2);
   for (const name of expectedNames) assert.ok(grid.innerHTML.includes(name), `Missing ${name}`);
-  assert.equal(fixture.control('productCount').textContent, '21 sản phẩm'); assert.equal(fixture.control('productEmpty').hidden, true);
+  assert.equal(fixture.control('productCount').textContent, `${expectedNames.length} sản phẩm`); assert.equal(fixture.control('productEmpty').hidden, true);
   const allMissing = fixture.products.every((product) => !product.images.front && !product.images.back);
   if (allMissing) {
     assert.equal(grid.querySelectorAll('img').length, 0);
-    assert.equal(grid.querySelectorAll('[data-view-product]').filter((button) => button.disabled).length, 21);
-    assert.equal(grid.querySelectorAll('.product-photo-placeholder').length, 42);
+    assert.equal(grid.querySelectorAll('[data-view-product]').filter((button) => button.disabled).length, expectedNames.length);
+    assert.equal(grid.querySelectorAll('.product-photo-placeholder').length, expectedNames.length * 2);
     assert.equal(fixture.control('photoStatus').hidden, false);
   }
 });
 
 await check('every catalog model has a distinct editor link even before its photographs arrive', () => {
   const fixture = catalog(); const links = fixture.control('productGrid').querySelectorAll('.product-card-customize');
-  assert.equal(links.length, 21);
+  assert.equal(links.length, expectedNames.length);
   for (const product of fixture.products) {
     const href = `/san-pham/${product.id}/`;
     const link = links.find((element) => element.getAttribute('href') === href);
@@ -102,11 +102,11 @@ await check('every catalog model has a distinct editor link even before its phot
 
 await check('search uses exact model codes, case folding, and Vietnamese diacritics consistently', () => {
   const fixture = catalog(); const input = fixture.control('productSearch');
-  for (const [query, expected] of [['z91771b', 'Zorro Z91771B'], ['Z-LS011B', 'Zorro Z-LS011B'], ['dong coi', 'ZR Đồng Cối'], ['BAC TRON', 'Bạc Trơn Zorro'], ['armor day 2.2mm', 'ZR Armor Dày 2.2mm']]) {
+  for (const [query, expected] of [['z91771b', 'Zorro Z91771B'], ['Z-LS011B', 'Zorro Z-LS011B'], ['dong coi', 'ZR Đồng Cối'], ['BAC TRON', 'Bạc Trơn Zorro'], ['armor day 2.2mm', 'ZR Armor Dày 2.2mm'], ['z92070', 'Zorro Z92070']]) {
     input.value = query; input.fire('input'); const grid = fixture.control('productGrid');
     assert.equal(grid.querySelectorAll('[data-product-id]').length, 1, `Wrong result count for ${query}`);
     assert.ok(grid.innerHTML.includes(expected), `Wrong model for ${query}`);
-    assert.equal(fixture.control('productCount').textContent, '1 / 21 sản phẩm');
+    assert.equal(fixture.control('productCount').textContent, `1 / ${expectedNames.length} sản phẩm`);
   }
 });
 
@@ -117,7 +117,7 @@ await check('no-results state can clear the search and restore all product cards
   assert.equal(fixture.control('productEmpty').hidden, false);
   fixture.control('clearProductSearch').click();
   assert.equal(input.value, ''); assert.equal(input.focused, true);
-  assert.equal(fixture.control('productGrid').querySelectorAll('[data-product-id]').length, 21); assert.equal(fixture.control('productEmpty').hidden, true);
+  assert.equal(fixture.control('productGrid').querySelectorAll('[data-product-id]').length, expectedNames.length); assert.equal(fixture.control('productEmpty').hidden, true);
 });
 
 await check('missing back photos never borrow the front image or another model photo', () => {

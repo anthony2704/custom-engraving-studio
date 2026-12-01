@@ -13,6 +13,18 @@ window.ZORRO_PRODUCTS = [
     }
   },
   {
+    "id": "z92070",
+    "name": "Zorro Z92070",
+    "code": "Z92070",
+    "images": {
+      "front": "",
+      "back": ""
+    },
+    "editor": {
+      "imageFit": "contain"
+    }
+  },
+  {
     "id": "z-ls011b",
     "name": "Zorro Z-LS011B",
     "code": "Z-LS011B",
@@ -129,8 +141,8 @@ window.ZORRO_PRODUCTS = [
     "name": "Zorro Z8391",
     "code": "Z8391",
     "images": {
-      "front": "",
-      "back": ""
+      "front": "/products/z8391/front.png",
+      "back": "/products/z8391/back.png"
     },
     "editor": {
       "imageFit": "contain"
