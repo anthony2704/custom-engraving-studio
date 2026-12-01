@@ -414,7 +414,14 @@
     document.querySelector('#productStage').style.transform = `scale(${state.zoom})`;
     document.querySelectorAll('.face-option').forEach((button) => button.classList.toggle('is-active', button.dataset.face === state.face));
     document.querySelectorAll('.rail-tab').forEach((button) => button.classList.toggle('is-active', button.dataset.tab === state.tab));
-    document.querySelectorAll('.mini-lighter, .summary-swatch').forEach((swatch) => swatch.classList.toggle('is-silver', state.finish === 'silver'));
+    document.querySelectorAll('[data-finish]').forEach((button) => {
+      const current = button.dataset.finish === state.finish;
+      button.classList.toggle('is-current', current); button.setAttribute('aria-pressed', String(current));
+    });
+    document.querySelectorAll('.mini-lighter, .summary-swatch').forEach((swatch) => {
+      swatch.classList.toggle('is-silver', state.finish === 'silver');
+      swatch.classList.toggle('is-black', state.finish === 'black');
+    });
   }
   function updateImageCount() {
     const count = activeItems().filter((item) => item.type === 'image').length;
@@ -481,15 +488,13 @@
       const thumb = item.type === 'text' ? escapeHtml((item.text || 'T').slice(0, 2)) : `<img src="${item.src}" alt="" />`;
       return `<div class="layer-row ${item.id === state.selectedId ? 'is-selected' : ''}" data-select="${item.id}" role="button" tabindex="0"><span class="layer-thumb">${thumb}</span><span class="layer-name">${escapeHtml(label || 'Hình ảnh')}<small class="layer-kind">${item.type === 'text' ? 'Văn bản' : 'Hình ảnh'}</small></span><button class="layer-delete" data-delete="${item.id}" type="button" aria-label="Xóa ${escapeHtml(label || 'thành phần')}">×</button></div>`;
     }).join('');
-    const finishButtons = Object.entries(FINISHES).map(([key, finish]) => `<button class="finish-chip ${state.finish === key ? 'is-current' : ''}" data-finish="${key}" type="button" title="${finish.label}" aria-label="${finish.label}" style="background:linear-gradient(110deg,${finish.left},${finish.mid},${finish.right})"></button>`).join('');
-    body.innerHTML = `<div class="panel-section-title"><h3>Các thành phần thiết kế</h3><span>${items.length} thành phần</span></div><div class="layer-list">${rows}</div>${addOptionsMarkup()}<div class="finish-picker"><span class="section-label">Màu sản phẩm</span><div class="color-line">${finishButtons}<span class="finish-name">${FINISHES[state.finish].label}</span></div></div>${selectedItem() ? renderSelectedEditor(selectedItem()) : ''}`;
+    body.innerHTML = `<div class="panel-section-title"><h3>Các thành phần thiết kế</h3><span>${items.length} thành phần</span></div><div class="layer-list">${rows}</div>${addOptionsMarkup()}${selectedItem() ? renderSelectedEditor(selectedItem()) : ''}`;
     body.querySelectorAll('[data-select]').forEach((row) => {
       const choose = () => { state.selectedId = row.dataset.select; renderAll(); };
       row.addEventListener('click', (event) => { if (!event.target.closest('[data-delete]')) choose(); });
       row.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); choose(); } });
     });
     body.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); deleteItem(button.dataset.delete); }));
-    body.querySelectorAll('[data-finish]').forEach((button) => button.addEventListener('click', () => { pushHistory(); state.finish = button.dataset.finish; renderAll(); saveDraft(); }));
     bindAddOptions(body); bindSelectedEditor(body);
   }  function renderSelectedEditor(item) {
     if (item.type === 'text') {
@@ -776,6 +781,11 @@
   }
   function setFace(face) { stopPointerAction(); state.face = face; state.selectedId = state.faces[face].length ? state.faces[face][state.faces[face].length - 1].id : null; renderAll(); }
   function setTab(tab) { state.tab = tab; state.addMenuOpen = false; renderAll(); }
+  function setFinish(finish) {
+    if (!Object.hasOwn(FINISHES, finish) || state.finish === finish) return;
+    stopPointerAction(); pushHistory(); state.finish = finish;
+    renderAll(); saveDraft();
+  }
   function startNewText() {
     state.selectedId = null; state.tab = 'text'; state.addMenuOpen = false;
     renderAll();
@@ -962,6 +972,7 @@
   document.querySelector('#moreOptions').addEventListener('click', () => showToast('Chọn thành phần trên sản phẩm để chỉnh sửa.'));
   document.querySelectorAll('.face-option').forEach((button) => button.addEventListener('click', () => setFace(button.dataset.face)));
   document.querySelectorAll('.rail-tab').forEach((button) => button.addEventListener('click', () => setTab(button.dataset.tab)));
+  document.querySelectorAll('[data-finish]').forEach((button) => button.addEventListener('click', () => setFinish(button.dataset.finish)));
 
   document.querySelector('#submitForm').addEventListener('submit', async (event) => {
     event.preventDefault();
