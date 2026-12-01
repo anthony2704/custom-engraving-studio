@@ -51,7 +51,7 @@ function near(actual, expected, label = 'coordinate') { assert.ok(Math.abs(actua
 function editor(rect = { left: 63, top: 27, width: 360, height: 540 }) {
   const canvas = mockCanvas(rect); const ctx = drawingContext(); const images = new Map();
   const effects = { draws: 0, panels: 0, saves: 0 };
-  const names = ['clone', 'pushHistory', 'normalizeFinish', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'selectedItem', 'fontStack', 'textMetrics', 'itemBounds', 'canvasUnitsPerPixel', 'selectionFrame', 'frameCorners', 'drawSelection', 'drawTextLine', 'drawItems', 'pointerPoint', 'imageScaleLimits', 'setImageWidth', 'hitResizeHandle', 'imageResizeGeometry', 'applyPointerGeometry', 'hitTest', 'handleCanvasPointerDown', 'handleCanvasPointerMove', 'stopPointerAction', 'setFace'];
+  const names = ['clone', 'pushHistory', 'normalizeFinish', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'selectedItem', 'fontStack', 'textMetrics', 'normalizeRotation', 'rotationRadians', 'rotatePoint', 'itemBounds', 'canvasUnitsPerPixel', 'selectionFrame', 'frameCorners', 'selectionGeometry', 'drawSelection', 'drawTextLine', 'drawItems', 'pointerPoint', 'imageScaleLimits', 'setImageWidth', 'hitResizeHandle', 'hitRotationHandle', 'rotationGeometry', 'imageResizeGeometry', 'applyPointerGeometry', 'hitTest', 'handleCanvasPointerDown', 'handleCanvasPointerMove', 'stopPointerAction', 'setFace'];
   const preamble = source.slice(source.indexOf('  const W ='), source.indexOf('  const canvas ='));
   const sandbox = { canvas, ctx, images, effects, console, Math, Date };
   const stubs = `function getImage(src) { return images.get(src) || { complete: false }; } function draw() { effects.draws++; } function renderPanel() { effects.panels++; } function saveDraft() { effects.saves++; } function updateHistoryButtons() {} function renderAll() {} `;
@@ -137,7 +137,9 @@ check('pointer conversion and mouse/touch handle hit areas track CSS scale and z
     api.down(nearMouse); api.move({ x: nearMouse.x - 30 * units.x, y: nearMouse.y - 30 * units.y });
     assert.equal(api.state.dragging.mode, 'resize'); assert.ok(api.box(item).width > 255.68); api.up();
     api.ctx.calls.length = 0; api.drawSelection(api.ctx, item);
-    for (const call of api.ctx.calls.filter((call) => call.method === 'arc')) near(call.args[2] / units.x, 5, 'visible handle radius CSS px');
+    const arcs = api.ctx.calls.filter((call) => call.method === 'arc');
+    for (const call of arcs.slice(0, 4)) near(call.args[2] / units.x, 5, 'visible corner handle radius CSS px');
+    assert.equal(arcs.length, 5, 'Four resize handles and one rotation handle');
   }
 });
 
@@ -211,14 +213,14 @@ check('image slider scales both dimensions proportionally after corner resize', 
   const after = api.box(item); near(after.width, before.width * 1.2); near(after.height, before.height * 1.2); near(after.width / after.height, 3);
 });
 
-check('export drawing omits handles, while interactive selection draws four handles', () => {
+check('export drawing omits handles, while interactive selection draws four corners and a rotation handle', () => {
   const api = editor(); const item = api.image();
   api.drawItems(api.ctx, 'front', null);
   assert.equal(api.ctx.calls.filter((call) => call.method === 'drawImage').length, 1);
   assert.equal(api.ctx.calls.filter((call) => ['strokeRect', 'arc'].includes(call.method)).length, 0);
   api.ctx.calls.length = 0; api.drawItems(api.ctx, 'front', item.id);
   assert.equal(api.ctx.calls.filter((call) => call.method === 'strokeRect').length, 1);
-  assert.equal(api.ctx.calls.filter((call) => call.method === 'arc').length, 4);
+  assert.equal(api.ctx.calls.filter((call) => call.method === 'arc').length, 5);
 });
 
 process.stdout.write(`Checked ${passed} image resize interactions using actual editor functions.\n`);

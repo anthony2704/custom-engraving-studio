@@ -154,6 +154,12 @@
     Object.assign(item, change);
     draw(); renderPanel(); saveDraft();
   }
+  function setItemRotation(item, degrees) {
+    if (!item || item !== selectedItem() || !activeItems().includes(item) || state.dragging) return;
+    const angle = normalizeRotation(degrees);
+    if (Math.abs(normalizeRotation(item.angle) - angle) < .000001) return;
+    pushHistory(); item.angle = angle; draw(); saveDraft();
+  }
   function deleteItem(id) {
     const index = activeItems().findIndex((item) => item.id === id);
     if (index < 0) return;
@@ -368,8 +374,21 @@
     const width = Math.min(SAFE.w * .92, Math.max(...lines.map((line) => context.measureText(line || ' ').width + Math.max(0, [...line].length - 1) * spacing + (italic ? size * .22 : 0)), size));
     context.restore();
     return { width, height: Math.max(1, lines.length) * size * 1.34 };
-  }  function itemBounds(context, item) {
-    const centerX = SAFE.x + SAFE.w * item.x / 100;
+  }
+  function normalizeRotation(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 0;
+    return Math.round(((number % 360 + 360) % 360) * 1000) / 1000 % 360;
+  }
+  function rotationRadians(item) { return normalizeRotation(item?.angle) * Math.PI / 180; }
+  function rotatePoint(point, center, degrees) {
+    const radians = normalizeRotation(degrees) * Math.PI / 180;
+    const cos = Math.cos(radians), sin = Math.sin(radians);
+    const dx = point.x - center.x, dy = point.y - center.y;
+    return { x:center.x + dx * cos - dy * sin, y:center.y + dx * sin + dy * cos };
+  }
+  function itemBounds(context, item) {
+    const anchorX = SAFE.x + SAFE.w * item.x / 100;
     const centerY = SAFE.y + SAFE.h * item.y / 100;
     let width, height;
     if (item.type === 'text') ({ width, height } = textMetrics(context, item));
@@ -381,7 +400,8 @@
         width = image.naturalWidth * scale; height = image.naturalHeight * scale;
       }
     }
-    return { x: centerX - width / 2, y: centerY - height / 2, width, height, centerX, centerY };
+    const centerX = anchorX + (item.type === 'text' && item.align === 'left' ? width / 2 : item.type === 'text' && item.align === 'right' ? -width / 2 : 0);
+    return { x: centerX - width / 2, y: centerY - height / 2, width, height, centerX, centerY, anchorX };
   }
   function canvasUnitsPerPixel() {
     const rect = canvas.getBoundingClientRect();
@@ -402,16 +422,48 @@
       { key:'se', x:frame.x + frame.width, y:frame.y + frame.height, sx:1, sy:1, cursor:'nwse-resize' }
     ];
   }
+  function selectionGeometry(context, item) {
+    const box = itemBounds(context, item), frame = selectionFrame(context, item);
+    const center = { x:box.centerX, y:box.centerY }, angle = normalizeRotation(item.angle);
+    const units = canvasUnitsPerPixel();
+    const corners = frameCorners(frame).map((corner) => {
+      const direction = Math.round((Math.atan2(corner.sy, corner.sx) * 180 / Math.PI + angle) / 45);
+      const cursor = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][(direction % 4 + 4) % 4];
+      return { ...corner, ...rotatePoint(corner, center, angle), cursor };
+    });
+    const midX = frame.x + frame.width / 2, midY = frame.y + frame.height / 2;
+    const candidates = [
+      [{ x:midX, y:frame.y }, { x:midX, y:frame.y - units.y * 30 }],
+      [{ x:midX, y:frame.y + frame.height }, { x:midX, y:frame.y + frame.height + units.y * 30 }],
+      [{ x:frame.x + frame.width, y:midY }, { x:frame.x + frame.width + units.x * 30, y:midY }],
+      [{ x:frame.x, y:midY }, { x:frame.x - units.x * 30, y:midY }]
+    ].map(([stem, rotation]) => ({ stem:rotatePoint(stem, center, angle), rotation:rotatePoint(rotation, center, angle) }));
+    const marginX = units.x * 12, marginY = units.y * 12;
+    const chosen = candidates.find(({ rotation }) => rotation.x >= marginX && rotation.x <= W - marginX && rotation.y >= marginY && rotation.y <= H - marginY) || candidates[0];
+    const rotation = { x:Math.max(marginX, Math.min(W - marginX, chosen.rotation.x)), y:Math.max(marginY, Math.min(H - marginY, chosen.rotation.y)) };
+    return { box, frame, corners, rotation, stem:chosen.stem, angle };
+  }
   function drawSelection(context, item) {
-    const frame = selectionFrame(context, item); const units = canvasUnitsPerPixel();
+    const geometry = selectionGeometry(context, item), { frame, corners, rotation, stem } = geometry;
+    const units = canvasUnitsPerPixel();
     const isImage = item.type === 'image';
     context.save(); context.setLineDash(isImage ? [units.x * 4, units.x * 3] : [5, 5]);
     context.strokeStyle = 'rgba(191,55,51,.92)'; context.lineWidth = isImage ? units.x * 1.2 : 3;
-    context.strokeRect(frame.x, frame.y, frame.width, frame.height);
+    if (geometry.angle) {
+      context.beginPath(); context.moveTo(corners[0].x, corners[0].y);
+      [corners[1], corners[3], corners[2]].forEach((corner) => context.lineTo(corner.x, corner.y));
+      context.closePath(); context.stroke();
+    } else context.strokeRect(frame.x, frame.y, frame.width, frame.height);
     context.setLineDash([]); context.fillStyle = '#fff'; context.strokeStyle = '#bf3733';
-    frameCorners(frame).forEach(({ x, y }) => {
+    corners.forEach(({ x, y }) => {
       context.beginPath(); context.arc(x, y, isImage ? units.x * 5 : 7, 0, Math.PI * 2); context.fill(); context.stroke();
     });
+    context.lineWidth = units.x * 1.2;
+    context.beginPath(); context.moveTo(stem.x, stem.y); context.lineTo(rotation.x, rotation.y); context.stroke();
+    context.beginPath(); context.arc(rotation.x, rotation.y, units.x * 10, 0, Math.PI * 2); context.fill(); context.stroke();
+    context.fillStyle = '#bf3733'; context.font = `${units.y * 17}px Arial, sans-serif`;
+    context.textAlign = 'center'; context.textBaseline = 'middle';
+    context.fillText('↻', rotation.x, rotation.y + units.y * .5);
     context.restore();
   }
   function drawTextLine(context, item, line, centerX, y, maxWidth, mode) {
@@ -436,6 +488,9 @@
   function drawItems(context, face, selected) {
     for (const item of state.faces[face]) {
       const box = itemBounds(context, item);
+      const angle = rotationRadians(item);
+      context.save();
+      if (angle) { context.translate(box.centerX, box.centerY); context.rotate(angle); context.translate(-box.centerX, -box.centerY); }
       if (item.type === 'text') {
         const size = item.size || state.textSize;
         const weight = item.bold || item.effect === 'bold' ? 700 : 500;
@@ -449,12 +504,12 @@
           const y = startY + index * lineHeight;
           context.save();
           if (italic) { context.translate(box.centerX, y); context.transform(1, 0, -.25, 1, 0, 0); context.translate(-box.centerX, -y); }
-          if (item.effect === 'outline') { context.lineWidth = Math.max(2, size * .04); drawTextLine(context, item, line, box.centerX, y, SAFE.w * .91, 'strokeText'); }
-          else drawTextLine(context, item, line, box.centerX, y, SAFE.w * .91, 'fillText');
+          if (item.effect === 'outline') { context.lineWidth = Math.max(2, size * .04); drawTextLine(context, item, line, box.anchorX, y, SAFE.w * .91, 'strokeText'); }
+          else drawTextLine(context, item, line, box.anchorX, y, SAFE.w * .91, 'fillText');
           if (item.underline) {
             const width = textMetrics(context, { ...item, text:line }).width;
             const align = item.align || 'center';
-            const startX = align === 'left' ? box.centerX : align === 'right' ? box.centerX - width : box.centerX - width / 2;
+            const startX = align === 'left' ? box.anchorX : align === 'right' ? box.anchorX - width : box.anchorX - width / 2;
             context.beginPath(); context.lineWidth = Math.max(2, size * .025); context.moveTo(startX, y + size * .48); context.lineTo(startX + width, y + size * .48); context.stroke();
           }
           context.restore();
@@ -470,12 +525,14 @@
           context.drawImage(image, box.centerX - drawW / 2, box.centerY - drawH / 2, drawW, drawH); context.restore();
         }
       }
+      context.restore();
     }
     const selectedLayer = selected && state.faces[face].find((item) => item.id === selected);
     if (selectedLayer) drawSelection(context, selectedLayer);
   }  function draw(face = state.face, withGuides = true, selected = state.selectedId) {
     productBase(ctx, face, withGuides);
     drawItems(ctx, face, withGuides ? selected : null);
+    syncRotationControls();
   }
   function renderAll() {
     draw(); renderPanel(); updateHistoryButtons(); updateImageCount();
@@ -567,10 +624,10 @@
   }  function renderSelectedEditor(item) {
     if (item.type === 'text') {
       const colors = PALETTE.map((color) => `<button class="color-chip ${item.color === color ? 'is-current' : ''}" data-color="${color}" style="background:${color}" type="button" title="${color}" aria-label="Chọn màu ${color}"></button>`).join('');
-      return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa chữ</h3></div><label class="field-label">Nội dung<input id="editText" value="${escapeHtml(item.text)}" maxlength="80" /></label><div class="field-label"><span>Cỡ chữ</span><div class="range-line"><input id="editSize" type="range" min="34" max="126" value="${item.size || 72}" /><output>${item.size || 72}</output></div></div><div class="field-label"><span>Màu chữ</span><div class="color-line">${colors}</div></div></div>`;
+      return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa chữ</h3></div><label class="field-label">Nội dung<input id="editText" value="${escapeHtml(item.text)}" maxlength="80" /></label><div class="field-label"><span>Cỡ chữ</span><div class="range-line"><input id="editSize" type="range" min="34" max="126" value="${item.size || 72}" /><output>${item.size || 72}</output></div></div><div class="field-label"><span>Màu chữ</span><div class="color-line">${colors}</div></div>${rotationControlsMarkup(item)}</div>`;
     }
     const imageWidth = Math.round(itemBounds(ctx, item).width / SAFE.w * 1000) / 10;
-    return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa hình</h3></div><p class="image-resize-note">Kéo một trong bốn góc ảnh trên sản phẩm để phóng to hoặc thu nhỏ.</p><label class="field-label">Kích thước<div class="range-line"><input id="editWidth" type="range" min="1" max="100" step="0.1" value="${imageWidth}" /><output>${imageWidth}%</output></div></label><label class="field-label">Độ mờ<div class="range-line"><input id="editOpacity" type="range" min="25" max="100" value="${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}" /><output>${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}%</output></div></label></div>`;
+    return `<div class="selected-editor"><div class="panel-section-title"><h3>Chỉnh sửa hình</h3></div><p class="image-resize-note">Kéo góc ảnh để đổi kích thước; kéo nút ↻ trên khung để xoay. Giữ Shift để xoay theo từng 15°.</p><label class="field-label">Kích thước<div class="range-line"><input id="editWidth" type="range" min="1" max="100" step="0.1" value="${imageWidth}" /><output>${imageWidth}%</output></div></label><label class="field-label">Độ mờ<div class="range-line"><input id="editOpacity" type="range" min="25" max="100" value="${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}" /><output>${Math.round((item.opacity == null ? 1 : item.opacity) * 100)}%</output></div></label>${rotationControlsMarkup(item)}</div>`;
   }
   function bindSelectedEditor(body) {
     const item = selectedItem(); if (!item) return;
@@ -587,6 +644,47 @@
     });
     const opacity = body.querySelector('#editOpacity');
     if (opacity) opacity.addEventListener('input', () => { item.opacity = Number(opacity.value) / 100; opacity.nextElementSibling.value = `${opacity.value}%`; draw(); saveDraft(); });
+    bindRotationControls(body, selectedItem);
+  }
+  function rotationControlsMarkup(item, targetType = item?.type || 'text') {
+    const disabled = item ? '' : ' disabled';
+    return `<div class="rotation-setting-row" data-rotation-controls data-rotation-target="${targetType}" role="group" aria-label="Xoay thành phần đang chọn"><label for="editRotationAngle">Góc xoay</label><div class="rotation-controls"><span class="rotation-angle-field"><input id="editRotationAngle" data-rotation-angle type="number" inputmode="decimal" min="0" max="359.999" step="1" value="${normalizeRotation(item?.angle)}" aria-label="Góc xoay, đơn vị độ"${disabled} /><span aria-hidden="true">°</span></span><button data-rotation-step="90" type="button" aria-label="Xoay thêm 90 độ"${disabled}>+90°</button><button data-rotation-reset type="button" aria-label="Đặt góc xoay về 0 độ"${disabled}>Đặt lại</button></div></div>`;
+  }
+  function syncRotationControls() {
+    const body = document.querySelector('#editorBody');
+    body?.querySelectorAll('[data-rotation-controls]').forEach((group) => {
+      const selected = selectedItem();
+      const item = selected && activeItems().includes(selected) && selected.type === group.dataset.rotationTarget ? selected : null;
+      const input = group.querySelector('[data-rotation-angle]');
+      if (input) {
+        input.disabled = !item;
+        if (document.activeElement !== input) input.value = String(normalizeRotation(item?.angle));
+      }
+      group.querySelectorAll('button').forEach((button) => { button.disabled = !item; });
+    });
+  }
+  function bindRotationControls(body, getTarget) {
+    const input = body.querySelector('[data-rotation-angle]');
+    if (!input) return;
+    const commit = (degrees) => {
+      const item = getTarget();
+      if (!item || item !== selectedItem() || !activeItems().includes(item)) { syncRotationControls(); return; }
+      setItemRotation(item, degrees);
+      // The focused field must also show the normalized value after committing.
+      input.value = String(normalizeRotation(item.angle));
+      syncRotationControls();
+    };
+    input.addEventListener('change', () => {
+      if (!input.value.trim() || !Number.isFinite(Number(input.value))) {
+        input.value = String(normalizeRotation(getTarget()?.angle)); return;
+      }
+      commit(Number(input.value));
+    });
+    body.querySelector('[data-rotation-step]')?.addEventListener('click', () => {
+      const item = getTarget(); if (item) commit(normalizeRotation(item.angle) + 90);
+    });
+    body.querySelector('[data-rotation-reset]')?.addEventListener('click', () => { if (getTarget()) commit(0); });
+    syncRotationControls();
   }
   function renderTextPanel(body) {
     const selected = selectedItem();
@@ -622,6 +720,7 @@
         <button class="align-button ${current.align === 'center' ? 'is-active' : ''}" data-align="center" type="button" aria-label="Căn giữa" aria-pressed="${current.align === 'center'}">☰</button>
         <button class="align-button ${current.align === 'right' ? 'is-active' : ''}" data-align="right" type="button" aria-label="Căn phải" aria-pressed="${current.align === 'right'}">☰</button>
       </div></div>
+      ${rotationControlsMarkup(targetItem, 'text')}
       <p class="text-live-note">Bấm Thêm chữ để tạo đoạn riêng. Chọn một đoạn trong danh sách hoặc trên sản phẩm để chỉnh sửa; kéo chữ để đổi vị trí.</p>
     </div>`;
     const input = body.querySelector('#textInput');
@@ -635,6 +734,7 @@
       }).join('');
       layerSelect.value = targetItem?.id || '';
       body.querySelector('#deleteTextLayer').disabled = !targetItem;
+      syncRotationControls();
     }
     body.querySelector('#addTextLayer').addEventListener('click', startNewText);
     body.querySelector('#deleteTextLayer').addEventListener('click', () => { if (targetItem) deleteItem(targetItem.id); });
@@ -646,6 +746,7 @@
       document.querySelector('#textInput')?.focus();
     });
     refreshTextLayers();
+    bindRotationControls(body, () => targetItem);
     function createTextLayerIfNeeded() {
       if (targetItem || !input.value.trim()) return;
       pushHistory();
@@ -751,28 +852,50 @@
     if (item?.type !== 'image') return null;
     const units = canvasUnitsPerPixel(); const radius = pointerType === 'touch' ? 20 : 12;
     let nearest = null; let distance = Infinity;
-    frameCorners(selectionFrame(ctx, item)).forEach((corner) => {
+    selectionGeometry(ctx, item).corners.forEach((corner) => {
       const current = Math.hypot((point.x - corner.x) / units.x, (point.y - corner.y) / units.y);
       if (current <= radius && current < distance) { nearest = corner; distance = current; }
     });
     return nearest;
   }
+  function hitRotationHandle(point, pointerType = 'mouse') {
+    const item = selectedItem();
+    if (!item) return null;
+    const handle = selectionGeometry(ctx, item).rotation;
+    const units = canvasUnitsPerPixel(); const radius = pointerType === 'touch' ? 20 : 12;
+    return Math.hypot((point.x - handle.x) / units.x, (point.y - handle.y) / units.y) <= radius ? handle : null;
+  }
   function imageResizeGeometry(action, point) {
     const box = action.box;
-    const projectedWidth = box.width + action.sx * (point.x - action.startPoint.x);
-    const projectedHeight = box.height + action.sy * (point.y - action.startPoint.y);
+    const center = { x:box.centerX, y:box.centerY };
+    const localPoint = rotatePoint(point, center, -action.angle);
+    const localStart = rotatePoint(action.startPoint, center, -action.angle);
+    const projectedWidth = box.width + action.sx * (localPoint.x - localStart.x);
+    const projectedHeight = box.height + action.sy * (localPoint.y - localStart.y);
     const requestedScale = (projectedWidth * box.width + projectedHeight * box.height) / (box.width * box.width + box.height * box.height);
     const limits = imageScaleLimits(box);
     const scale = Math.max(limits.min, Math.min(limits.max, requestedScale));
     const width = box.width * scale; const height = box.height * scale;
+    const offset = rotatePoint({ x:action.sx * width / 2, y:action.sy * height / 2 }, { x:0, y:0 }, action.angle);
     return {
-      x:(action.anchorX + action.sx * width / 2 - SAFE.x) / SAFE.w * 100,
-      y:(action.anchorY + action.sy * height / 2 - SAFE.y) / SAFE.h * 100,
+      x:(action.anchorX + offset.x - SAFE.x) / SAFE.w * 100,
+      y:(action.anchorY + offset.y - SAFE.y) / SAFE.h * 100,
       width:width / SAFE.w * 100, height:height / SAFE.h * 100
     };
   }
+  function rotationGeometry(action, point, snap = false) {
+    const pointerAngle = Math.atan2(point.y - action.centerY, point.x - action.centerX) * 180 / Math.PI;
+    let delta = pointerAngle - action.pointerAngle;
+    if (delta > 180) delta -= 360;
+    else if (delta < -180) delta += 360;
+    action.pointerAngle = pointerAngle;
+    action.angleDelta += delta;
+    let angle = action.startAngle + action.angleDelta;
+    if (snap) angle = Math.round(angle / 15) * 15;
+    return { angle:normalizeRotation(angle) };
+  }
   function applyPointerGeometry(item, geometry, action) {
-    const changed = Object.entries(geometry).some(([key, value]) => Math.abs(item[key] - value) > 0.000001);
+    const changed = Object.entries(geometry).some(([key, value]) => Math.abs((key === 'angle' ? normalizeRotation(item.angle) : item[key]) - value) > 0.000001);
     if (!changed) return;
     if (!action.changed) { pushHistory(); action.changed = true; }
     Object.assign(item, geometry); draw();
@@ -780,20 +903,34 @@
   function hitTest(point) {
     for (let index = activeItems().length - 1; index >= 0; index--) {
       const item = activeItems()[index]; const box = itemBounds(ctx, item); const padding = item.type === 'text' ? 16 : 8;
-      if (point.x >= box.x - padding && point.x <= box.x + box.width + padding && point.y >= box.y - padding && point.y <= box.y + box.height + padding) return item;
+      const local = rotatePoint(point, { x:box.centerX, y:box.centerY }, -normalizeRotation(item.angle));
+      if (local.x >= box.x - padding && local.x <= box.x + box.width + padding && local.y >= box.y - padding && local.y <= box.y + box.height + padding) return item;
     }
     return null;
   }
   function handleCanvasPointerDown(event) {
     if (state.dragging || (event.button !== undefined && event.button !== 0)) return;
-    const point = pointerPoint(event); const handle = hitResizeHandle(point, event.pointerType);
-    if (handle) {
+    const point = pointerPoint(event); const rotation = hitRotationHandle(point, event.pointerType);
+    if (rotation) {
       const item = selectedItem(); const box = itemBounds(ctx, item);
       state.dragging = {
+        mode:'rotate', id:item.id, pointerId:event.pointerId, face:state.face, changed:false,
+        centerX:box.centerX, centerY:box.centerY, startPoint:point,
+        startAngle:normalizeRotation(item.angle), angleDelta:0,
+        pointerAngle:Math.atan2(point.y - box.centerY, point.x - box.centerX) * 180 / Math.PI
+      };
+      canvas.setPointerCapture(event.pointerId); canvas.style.cursor = 'grabbing'; event.preventDefault();
+      return;
+    }
+    const handle = hitResizeHandle(point, event.pointerType);
+    if (handle) {
+      const item = selectedItem(); const box = itemBounds(ctx, item);
+      const angle = normalizeRotation(item.angle);
+      const anchor = rotatePoint({ x:box.centerX - handle.sx * box.width / 2, y:box.centerY - handle.sy * box.height / 2 }, { x:box.centerX, y:box.centerY }, angle);
+      state.dragging = {
         mode:'resize', id:item.id, pointerId:event.pointerId, face:state.face, changed:false,
-        box, startPoint:point, sx:handle.sx, sy:handle.sy,
-        anchorX:handle.sx < 0 ? box.x + box.width : box.x,
-        anchorY:handle.sy < 0 ? box.y + box.height : box.y
+        box, startPoint:point, sx:handle.sx, sy:handle.sy, angle,
+        anchorX:anchor.x, anchorY:anchor.y
       };
       canvas.setPointerCapture(event.pointerId); canvas.style.cursor = handle.cursor; event.preventDefault();
       return;
@@ -802,7 +939,7 @@
     if (item) {
       state.selectedId = item.id;
       const box = itemBounds(ctx, item);
-      state.dragging = { mode:'move', id:item.id, pointerId:event.pointerId, face:state.face, changed:false, dx:box.centerX - point.x, dy:box.centerY - point.y };
+      state.dragging = { mode:'move', id:item.id, pointerId:event.pointerId, face:state.face, changed:false, dx:(box.anchorX ?? box.centerX) - point.x, dy:box.centerY - point.y };
       canvas.setPointerCapture(event.pointerId); canvas.style.cursor = 'grabbing'; renderPanel(); draw(); event.preventDefault();
     } else {
       state.selectedId = null; renderPanel(); draw();
@@ -812,13 +949,19 @@
     const point = pointerPoint(event);
     const action = state.dragging;
     if (!action) {
+      const rotation = hitRotationHandle(point, event.pointerType);
       const handle = hitResizeHandle(point, event.pointerType);
-      canvas.style.cursor = handle ? handle.cursor : hitTest(point) ? 'grab' : 'crosshair';
+      canvas.style.cursor = rotation ? 'grab' : handle ? handle.cursor : hitTest(point) ? 'grab' : 'crosshair';
       return;
     }
     if (event.pointerId !== action.pointerId || state.face !== action.face) return;
     const item = activeItems().find((layer) => layer.id === action.id); if (!item) return;
-    if (action.mode === 'resize') {
+    if (action.mode === 'rotate') {
+      const units = canvasUnitsPerPixel();
+      if (Math.hypot((point.x - action.centerX) / units.x, (point.y - action.centerY) / units.y) < 2) return;
+      if (!action.changed && !event.shiftKey && Math.hypot((point.x - action.startPoint.x) / units.x, (point.y - action.startPoint.y) / units.y) < .5) return;
+      applyPointerGeometry(item, rotationGeometry(action, point, event.shiftKey), action);
+    } else if (action.mode === 'resize') {
       const units = canvasUnitsPerPixel();
       if (!action.changed && Math.hypot((point.x - action.startPoint.x) / units.x, (point.y - action.startPoint.y) / units.y) < .5) return;
       applyPointerGeometry(item, imageResizeGeometry(action, point), action);

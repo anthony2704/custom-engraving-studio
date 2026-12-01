@@ -49,6 +49,8 @@ Check text layer interactions with `node scripts/check-text-components.mjs` (loc
 
 Selected images can be resized directly by dragging any corner handle, keeping their aspect ratio and the opposite corner fixed. Handle hit areas use screen pixels for mouse/touch and respect preview zoom. The size slider scales both dimensions, and a completed move/resize gesture is one undo step. Image selection bounds follow the fitted image rather than its old container. Run `node scripts/check-image-resize.mjs` for local geometry and pointer interaction checks.
 
+Selected text and images also have a circular rotation handle connected to the selection frame. Drag it through 360°, hold Shift to snap to 15° increments, or use **Góc xoay**, **+90°**, and **Đặt lại** in the selected object's controls. The handle remains reachable near canvas edges and supports mouse/touch at any preview zoom. Rotated image corners preserve aspect ratio and their opposite anchor. Each rotation gesture or committed angle is one undo step; rotation is stored per layer and face in existing drafts and included in both PNG exports. Old drafts without an angle render at 0°. Rotation handles and editing guides are excluded from exported images. Check with `node scripts/check-rotation.mjs`.
+
 Brushed silver and copper have dedicated Canvas materials: silver has a bright warm-neutral face, fine grain and chrome edges; copper has a polished orange-red face and matching copper rim/hinge. Front/back previews and exports use the same deterministic renderers. Check material isolation and guide-free exports with `node scripts/check-silver-finish.mjs`.
 
 Customers can download both faces together as a ZIP containing separate front and back PNG files.

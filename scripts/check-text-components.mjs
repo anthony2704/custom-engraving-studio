@@ -78,7 +78,7 @@ function createEditor() {
     createElement: (tag) => new Element(tag),
   };
   const preamble = source.slice(source.indexOf('  const W ='), source.indexOf('  const canvas ='));
-  const names = ['clone', 'pushHistory', 'normalizeFinish', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'makeId', 'selectedItem', 'deleteItem', 'escapeHtml', 'fontStack', 'addOptionsMarkup', 'bindAddOptions', 'renderTextPanel', 'startNewText', 'setFace', 'stopPointerAction', 'textMetrics', 'itemBounds', 'drawTextLine', 'drawItems'];
+  const names = ['clone', 'pushHistory', 'normalizeFinish', 'normalizeRotation', 'rotationRadians', 'setItemRotation', 'rotationControlsMarkup', 'bindRotationControls', 'syncRotationControls', 'restoreSnapshot', 'undo', 'redo', 'activeItems', 'makeId', 'selectedItem', 'deleteItem', 'escapeHtml', 'fontStack', 'addOptionsMarkup', 'bindAddOptions', 'renderTextPanel', 'startNewText', 'setFace', 'stopPointerAction', 'textMetrics', 'itemBounds', 'drawTextLine', 'drawItems'];
   const sandbox = { document, console, Math, Date, setTimeout, clearTimeout };
   const stubs = `function draw() {} function saveDraft() {} function updateHistoryButtons() {} function showToast() {} function renderAll() { if (state.tab === 'text') renderTextPanel(document.querySelector('#editorBody')); } function renderPanel() { renderAll(); }`;
   vm.runInNewContext(`${preamble}\n${names.map(actualFunction).join('\n')}\n${stubs}\nglobalThis.editor = {state, ${names.join(',')}};`, sandbox);
