@@ -5,8 +5,8 @@ window.ZORRO_PRODUCTS = [
     "name": "Zorro Z91820",
     "code": "Z91820",
     "images": {
-      "front": "",
-      "back": ""
+      "front": "/products/z91820/front.png",
+      "back": "/products/z91820/back.png"
     },
     "editor": {
       "imageFit": "contain"
