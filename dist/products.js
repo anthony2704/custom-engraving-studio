@@ -1,0 +1,25 @@
+// Add the shop's exact front/back photo URLs here; empty fields show an honest
+// photo placeholder instead of borrowing a different model's image.
+window.ZORRO_PRODUCTS = [
+  { id:'z91820', name:'Zorro Z91820', code:'Z91820', images:{ front:'', back:'' } },
+  { id:'z-ls011b', name:'Zorro Z-LS011B', code:'Z-LS011B', images:{ front:'', back:'' } },
+  { id:'z91771b', name:'Zorro Z91771B', code:'Z91771B', images:{ front:'', back:'' } },
+  { id:'z8267b', name:'Zorro Z8267B', code:'Z8267B', images:{ front:'', back:'' } },
+  { id:'z6007a', name:'Zorro Z6007A', code:'Z6007A', images:{ front:'', back:'' } },
+  { id:'z6007b', name:'Zorro Z6007B', code:'Z6007B', images:{ front:'', back:'' } },
+  { id:'z91328c', name:'Zorro Z91328C', code:'Z91328C', images:{ front:'', back:'' } },
+  { id:'z91770b', name:'Zorro Z91770B', code:'Z91770B', images:{ front:'', back:'' } },
+  { id:'z91006b', name:'Zorro Z91006B', code:'Z91006B', images:{ front:'', back:'' } },
+  { id:'z8391', name:'Zorro Z8391', code:'Z8391', images:{ front:'', back:'' } },
+  { id:'z91329b', name:'Zorro Z91329B', code:'Z91329B', images:{ front:'', back:'' } },
+  { id:'armor-22mm', name:'ZR Armor Dày 2.2mm', code:'', images:{ front:'', back:'' } },
+  { id:'dong-coi', name:'ZR Đồng Cối', code:'', images:{ front:'', back:'' } },
+  { id:'z9610a-0', name:'Zorro Z9610A-0', code:'Z9610A-0', images:{ front:'', back:'' } },
+  { id:'z9978b', name:'Zorro Z9978B', code:'Z9978B', images:{ front:'', back:'' } },
+  { id:'z8268b', name:'Zorro Z8268B', code:'Z8268B', images:{ front:'', back:'' } },
+  { id:'z8265b', name:'Zorro Z8265B', code:'Z8265B', images:{ front:'', back:'' } },
+  { id:'vang-tron', name:'Vàng Trơn Zorro', code:'', images:{ front:'', back:'' } },
+  { id:'bac-tron', name:'Bạc Trơn Zorro', code:'', images:{ front:'', back:'' } },
+  { id:'dong-do-copper', name:'Đồng Đỏ Copper', code:'', images:{ front:'', back:'' } },
+  { id:'zc5-slim', name:'ZC5-Slim', code:'ZC5-Slim', images:{ front:'', back:'' } }
+];

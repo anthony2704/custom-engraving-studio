@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f7" />
+    <meta name="description" content="Khám phá bộ sưu tập Zorro, xem hình ảnh mặt trước và mặt sau của từng sản phẩm." />
+    <title>Sản phẩm Zorro — Khắc riêng</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/catalog.css" />
+    <script src="/products.js" defer></script>
+    <script src="/catalog.js" defer></script>
+  </head>
+  <body class="catalog-page">
+    <a class="catalog-skip-link" href="#collectionHero">Đến bộ sưu tập</a>
+    <header class="topbar catalog-topbar">
+      <a class="brand" href="/san-pham/" aria-label="Khắc riêng — Sản phẩm">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span></span>
+        <span class="brand-copy"><strong>khắc riêng</strong><small>DESIGN YOUR OWN</small></span>
+      </a>
+      <nav class="topbar-center catalog-nav" aria-label="Điều hướng chính">
+        <a href="/san-pham/" aria-current="page">Sản phẩm</a>
+      </nav>
+      <div class="topbar-actions catalog-topbar-actions">
+        <a class="catalog-design-link" href="/san-pham/classic/">Thiết kế Classic</a>
+      </div>
+    </header>
+
+    <main class="catalog-main">
+      <section class="collection-hero" id="collectionHero" aria-labelledby="collectionTitle">
+        <div class="collection-hero-copy">
+          <p class="catalog-eyebrow">BỘ SƯU TẬP ZORRO</p>
+          <h1 id="collectionTitle">Sản phẩm Zorro</h1>
+          <p class="collection-intro">Khám phá từng mẫu Zorro qua hai góc nhìn: mặt trước và mặt sau. Chọn sản phẩm để xem hình ảnh lớn hơn.</p>
+        </div>
+        <div class="collection-hero-aside">
+          <span class="collection-view-mark" aria-hidden="true">
+            <svg viewBox="0 0 36 36" focusable="false"><rect x="4.5" y="6.5" width="12" height="23" rx="2.5" /><rect x="20" y="6.5" width="12" height="23" rx="2.5" /><path d="M8.5 12h4M24 12h4M8.5 16h4M24 16h4" /></svg>
+          </span>
+          <div><strong>Xem trọn hai mặt</strong><p>Mặt trước và mặt sau luôn hiển thị cùng nhau.</p></div>
+        </div>
+      </section>
+
+      <section class="catalog-collection" aria-label="Danh sách sản phẩm Zorro">
+        <div class="catalog-toolbar">
+          <div class="catalog-search">
+            <label for="productSearch">Tìm sản phẩm</label>
+            <div class="catalog-search-field">
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5" /><path d="m12.5 12.5 4.2 4.2" /></svg>
+              <input id="productSearch" type="search" placeholder="Tìm theo tên hoặc mã sản phẩm" autocomplete="off" spellcheck="false" aria-controls="productGrid" />
+            </div>
+          </div>
+          <div class="catalog-list-summary">
+            <p id="productCount" role="status" aria-live="polite">21 sản phẩm</p>
+            <p id="photoStatus">Ảnh sản phẩm đang được cập nhật.</p>
+          </div>
+        </div>
+
+        <div class="product-grid" id="productGrid"></div>
+        <div class="catalog-empty" id="productEmpty" hidden>
+          <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="13.5" cy="13.5" r="8.5" /><path d="m20 20 7 7M10.5 13.5h6" /></svg>
+          <h2>Không tìm thấy sản phẩm</h2>
+          <p>Thử một tên hoặc mã sản phẩm khác để tiếp tục khám phá bộ sưu tập.</p>
+          <button id="clearProductSearch" type="button">Xóa tìm kiếm</button>
+        </div>
+        <noscript><p class="catalog-noscript">Vui lòng bật JavaScript để xem danh sách sản phẩm và hình ảnh hai mặt.</p></noscript>
+      </section>
+    </main>
+
+    <footer class="catalog-footer">
+      <span>Khắc riêng · Bộ sưu tập Zorro</span>
+      <a href="/san-pham/classic/">Tự thiết kế sản phẩm Classic</a>
+    </footer>
+
+    <dialog class="catalog-dialog" id="productDialog" aria-labelledby="productDialogTitle">
+      <div class="catalog-dialog-heading">
+        <div><p class="catalog-eyebrow">BỘ SƯU TẬP ZORRO</p><h2 id="productDialogTitle">Chi tiết sản phẩm</h2></div>
+        <button class="catalog-dialog-close" id="closeProductDialog" type="button" aria-label="Đóng">
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" /></svg>
+        </button>
+      </div>
+      <div class="catalog-dialog-faces" id="productDialogFaces"></div>
+    </dialog>
+  </body>
+</html>

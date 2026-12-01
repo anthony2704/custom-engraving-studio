@@ -2,6 +2,14 @@
 
 Buildless static product customizer for the Classic brushed-gold lighter, with separate front and back faces.
 
+## Zorro collection
+
+`/san-pham/` lists the 21 names/codes supplied by the shop. Each card presents the front and back side by side, with accent-insensitive name/code search and a larger two-face preview when photos exist. `/san-pham/classic/` serves the existing Classic designer; `/` remains an editor alias. Editor brand/breadcrumb links return to the collection.
+
+Edit `products.js` to add each product's exact `images.front` and `images.back` URLs. Product photos have not yet been supplied; empty or failed image URLs show explicit photo placeholders. The collection never substitutes Classic renders or another SKU's photos. Descriptive product names have no invented SKU codes. For local files, place photos in `assets/products/<product-id>/` and use root paths such as `/assets/products/z91820/front.webp` and `/assets/products/z91820/back.webp`.
+
+Run `node scripts/sync-static.mjs` to prepare `dist/`, including both routes, shared assets and the Apps Script download. GitHub Actions runs it before every deployment. The source editor uses root-absolute asset URLs so nested routes work. Run `node scripts/check-product-catalog.mjs` for collection behavior and route checks.
+
 ## Receiving customer designs
 
 The preferred receiver is Google Apps Script through the same-origin Pages Function at `/api/design-requests`. Setup instructions are in `ket-noi-google.html`; Apps Script source is in `integrations/google-apps-script/Code.gs`. The downloadable copy at `dist/google-apps-script-code.txt` must match that source.
